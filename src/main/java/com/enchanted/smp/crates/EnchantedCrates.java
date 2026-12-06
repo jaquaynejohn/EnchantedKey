@@ -47,6 +47,7 @@ public final class EnchantedCrates implements ModInitializer {
         );
 
         CrateRewardCommands.registerEvents();
+        CrateProtection.registerEvents();
 
         LOGGER.info("EnchantedCrates initialized");
     }
