@@ -129,7 +129,7 @@ public final class CrateMenus {
         String rewardName =
                 reward.displayName != null && !reward.displayName.isBlank()
                         ? reward.displayName
-                        : item.getName().getString();
+                        : stack.getItem().getName(stack).getString();
 
         String rarityLabel =
                 " [" + reward.getFormattedRarity().toUpperCase() + "]";
