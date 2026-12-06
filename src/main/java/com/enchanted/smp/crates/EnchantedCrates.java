@@ -23,6 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -421,7 +422,8 @@ public final class EnchantedCrates implements ModInitializer {
                 if (!added && !winningStack.isEmpty()) {
                     animation.player.drop(
                             winningStack,
-                            false
+                            false,
+                            Prediction.SERVER_ONLY
                     );
                 }
 
