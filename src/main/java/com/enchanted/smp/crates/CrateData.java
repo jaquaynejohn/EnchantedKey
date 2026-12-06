@@ -27,20 +27,19 @@ public final class CrateData {
             .getConfigDir()
             .resolve("enchantedcrates/data.json");
 
-    private final Map<String, CrateDefinition> crates =
+    private Map<String, CrateDefinition> crates =
             new LinkedHashMap<>();
 
-    private final Map<String, Map<String, Integer>> playerKeys =
+    private Map<String, Map<String, Integer>> playerKeys =
             new HashMap<>();
 
-    private final Map<String, List<CrateReward>> rewards =
+    private Map<String, List<CrateReward>> rewards =
             new HashMap<>();
 
-    private final Map<String, CrateLocation> placedCrates =
+    private Map<String, CrateLocation> placedCrates =
             new LinkedHashMap<>();
 
-    // Stores each player's next random key reward time in milliseconds.
-    private final Map<String, Long> nextRandomKeyTimes =
+    private Map<String, Long> nextRandomKeyTimes =
             new HashMap<>();
 
     public static CrateData load() {
@@ -69,8 +68,24 @@ public final class CrateData {
     }
 
     private void initializeMissingData() {
+        if (crates == null) {
+            crates = new LinkedHashMap<>();
+        }
+
+        if (playerKeys == null) {
+            playerKeys = new HashMap<>();
+        }
+
+        if (rewards == null) {
+            rewards = new HashMap<>();
+        }
+
+        if (placedCrates == null) {
+            placedCrates = new LinkedHashMap<>();
+        }
+
         if (nextRandomKeyTimes == null) {
-            // Compatibility with older data files.
+            nextRandomKeyTimes = new HashMap<>();
         }
     }
 
@@ -101,10 +116,7 @@ public final class CrateData {
         }
 
         crates.put(key, new CrateDefinition(
-                key,
-                displayName,
-                shulkerColor,
-                textColor
+                key, displayName, shulkerColor, textColor
         ));
 
         rewards.put(key, new ArrayList<>());
@@ -151,8 +163,7 @@ public final class CrateData {
         }
 
         rewards.computeIfAbsent(
-                key,
-                ignored -> new ArrayList<>()
+                key, ignored -> new ArrayList<>()
         ).add(reward);
 
         save();
@@ -181,11 +192,9 @@ public final class CrateData {
         List<CrateReward> crateRewards =
                 rewards.get(crateId.toLowerCase(Locale.ROOT));
 
-        if (crateRewards == null) {
-            return new ArrayList<>();
-        }
-
-        return new ArrayList<>(crateRewards);
+        return crateRewards == null
+                ? new ArrayList<>()
+                : new ArrayList<>(crateRewards);
     }
 
     public synchronized int getKeys(UUID player, String crateId) {
@@ -250,34 +259,22 @@ public final class CrateData {
         return true;
     }
 
-    // Get a player's next random key reward timestamp.
     public synchronized long getNextRandomKeyTime(UUID player) {
-        if (nextRandomKeyTimes == null) {
-            return 0L;
-        }
-
         return nextRandomKeyTimes.getOrDefault(
                 player.toString(), 0L
         );
     }
 
-    // Save a player's next random key reward timestamp.
     public synchronized void setNextRandomKeyTime(
             UUID player,
             long timestamp
     ) {
-        if (nextRandomKeyTimes == null) {
-            return;
-        }
-
         nextRandomKeyTimes.put(player.toString(), timestamp);
         save();
     }
 
-    // Remove a player's saved random key timer.
     public synchronized void removeNextRandomKeyTime(UUID player) {
-        if (nextRandomKeyTimes != null
-                && nextRandomKeyTimes.remove(player.toString()) != null) {
+        if (nextRandomKeyTimes.remove(player.toString()) != null) {
             save();
         }
     }
@@ -304,11 +301,7 @@ public final class CrateData {
         }
 
         placedCrates.put(positionKey, new CrateLocation(
-                id,
-                world,
-                x,
-                y,
-                z
+                id, world, x, y, z
         ));
 
         save();
@@ -321,9 +314,9 @@ public final class CrateData {
             int y,
             int z
     ) {
-        String positionKey = getPositionKey(world, x, y, z);
-
-        if (placedCrates.remove(positionKey) == null) {
+        if (placedCrates.remove(
+                getPositionKey(world, x, y, z)
+        ) == null) {
             return false;
         }
 
