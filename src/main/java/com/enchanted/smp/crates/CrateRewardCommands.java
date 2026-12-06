@@ -9,7 +9,9 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 public final class CrateRewardCommands {
 
@@ -36,24 +38,29 @@ public final class CrateRewardCommands {
                             return 0;
                         }
 
-                        String crateId = StringArgumentType.getString(
-                                context, "crate"
-                        );
-                        String itemId = StringArgumentType.getString(
-                                context, "item"
-                        );
-                        int amount = IntegerArgumentType.getInteger(
-                                context, "amount"
-                        );
-                        double chance = DoubleArgumentType.getDouble(
-                                context, "chance"
-                        );
-                        String rarity = StringArgumentType.getString(
-                                context, "rarity"
-                        );
-                        String displayName = StringArgumentType.getString(
-                                context, "name"
-                        );
+                        String crateId = StringArgumentType.getString(context, "crate");
+                        String itemId = StringArgumentType.getString(context, "item");
+                        int amount = IntegerArgumentType.getInteger(context, "amount");
+                        double chance = DoubleArgumentType.getDouble(context, "chance");
+                        String rarity = StringArgumentType.getString(context, "rarity");
+                        String displayName = StringArgumentType.getString(context, "name");
+
+                        Identifier itemIdentifier = Identifier.tryParse(itemId);
+
+                        if (itemIdentifier == null
+                                || BuiltInRegistries.ITEM.getOptional(itemIdentifier).isEmpty()) {
+                            source.sendFailure(Component.literal(
+                                    "Invalid item ID: " + itemId
+                            ));
+                            return 0;
+                        }
+
+                        if (!EnchantedCrates.getData().crateExists(crateId)) {
+                            source.sendFailure(Component.literal(
+                                    "That crate does not exist."
+                            ));
+                            return 0;
+                        }
 
                         CrateReward newReward = new CrateReward(
                                 itemId,
@@ -64,19 +71,16 @@ public final class CrateRewardCommands {
                                 ""
                         );
 
-                        if (!EnchantedCrates.getData().addReward(
-                                crateId, newReward
-                        )) {
+                        if (!EnchantedCrates.getData().addReward(crateId, newReward)) {
                             source.sendFailure(Component.literal(
-                                    "Could not add reward. Check the crate ID and reward values."
+                                    "Could not add reward. Check the reward values."
                             ));
                             return 0;
                         }
 
                         source.sendSuccess(
                                 () -> Component.literal(
-                                        "Added " + displayName
-                                                + " to " + crateId
+                                        "Added " + displayName + " to " + crateId
                                                 + " with " + chance + "% chance."
                                 ).withStyle(ChatFormatting.GREEN),
                                 true
@@ -137,16 +141,10 @@ public final class CrateRewardCommands {
                                     return 0;
                                 }
 
-                                String id = StringArgumentType.getString(
-                                        context, "crate"
-                                );
-                                int index = IntegerArgumentType.getInteger(
-                                        context, "index"
-                                );
+                                String id = StringArgumentType.getString(context, "crate");
+                                int index = IntegerArgumentType.getInteger(context, "index");
 
-                                if (!EnchantedCrates.getData().removeReward(
-                                        id, index - 1
-                                )) {
+                                if (!EnchantedCrates.getData().removeReward(id, index - 1)) {
                                     source.sendFailure(Component.literal(
                                             "Reward not found. Use /crate reward list "
                                                     + id + " to see reward numbers."
@@ -156,8 +154,7 @@ public final class CrateRewardCommands {
 
                                 source.sendSuccess(
                                         () -> Component.literal(
-                                                "Removed reward " + index
-                                                        + " from " + id
+                                                "Removed reward " + index + " from " + id
                                         ).withStyle(ChatFormatting.GREEN),
                                         true
                                 );
@@ -171,10 +168,7 @@ public final class CrateRewardCommands {
                                     StringArgumentType.word()
                             ).executes(context -> {
                                 CommandSourceStack source = context.getSource();
-
-                                String id = StringArgumentType.getString(
-                                        context, "crate"
-                                );
+                                String id = StringArgumentType.getString(context, "crate");
 
                                 if (!EnchantedCrates.getData().crateExists(id)) {
                                     source.sendFailure(Component.literal(
@@ -183,13 +177,11 @@ public final class CrateRewardCommands {
                                     return 0;
                                 }
 
-                                var rewards = EnchantedCrates.getData()
-                                        .getRewards(id);
+                                var rewards = EnchantedCrates.getData().getRewards(id);
 
                                 source.sendSuccess(
                                         () -> Component.literal(
-                                                "Rewards for " + id + ": "
-                                                        + rewards.size()
+                                                "Rewards for " + id + ": " + rewards.size()
                                         ).withStyle(ChatFormatting.GOLD),
                                         false
                                 );
@@ -200,8 +192,7 @@ public final class CrateRewardCommands {
 
                                     source.sendSuccess(
                                             () -> Component.literal(
-                                                    number + ". "
-                                                            + current.displayName
+                                                    number + ". " + current.displayName
                                                             + " | " + current.itemId
                                                             + " x" + current.amount
                                                             + " | " + current.chance
