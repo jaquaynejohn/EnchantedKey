@@ -126,18 +126,21 @@ public final class CrateMenus {
 
         ItemStack stack = new ItemStack(item, reward.amount);
 
-        if (reward.displayName != null
-                && !reward.displayName.isBlank()) {
-            stack.set(
-                    DataComponents.CUSTOM_NAME,
-                    Component.literal(reward.displayName)
-                            .withStyle(style ->
-                                    style.withColor(
-                                            reward.getRarityTextColor()
-                                    )
-                            )
-            );
-        }
+        String rewardName =
+                reward.displayName != null && !reward.displayName.isBlank()
+                        ? reward.displayName
+                        : item.getName().getString();
+
+        String rarityLabel =
+                " [" + reward.getFormattedRarity().toUpperCase() + "]";
+
+        stack.set(
+                DataComponents.CUSTOM_NAME,
+                Component.literal(rewardName + rarityLabel)
+                        .withStyle(style ->
+                                style.withColor(reward.getRarityTextColor())
+                        )
+        );
 
         return stack;
     }
