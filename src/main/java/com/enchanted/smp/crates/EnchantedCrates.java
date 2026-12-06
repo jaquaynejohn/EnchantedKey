@@ -12,9 +12,16 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 
+import java.util.Locale;
 import java.util.Map;
 
 public final class EnchantedCrates implements ModInitializer {
@@ -38,6 +45,8 @@ public final class EnchantedCrates implements ModInitializer {
                 (dispatcher, registryAccess, environment) ->
                         registerCommands(dispatcher)
         );
+
+        CrateRewardCommands.registerEvents();
 
         LOGGER.info("EnchantedCrates initialized");
     }
@@ -120,6 +129,13 @@ public final class EnchantedCrates implements ModInitializer {
 
                     source.sendSuccess(
                             () -> Component.literal(
+                                    "/crate place <crate>"
+                            ),
+                            false
+                    );
+
+                    source.sendSuccess(
+                            () -> Component.literal(
                                     "/crate key give/take <player> <crate> <amount>"
                             ),
                             false
@@ -134,6 +150,7 @@ public final class EnchantedCrates implements ModInitializer {
         registerKeys(crate);
         registerKeyGive(crate);
         registerKeyTake(crate);
+        registerPlace(crate);
 
         dispatcher.register(crate);
     }
@@ -421,6 +438,137 @@ public final class EnchantedCrates implements ModInitializer {
                 Commands.literal("key")
                         .then(Commands.literal("take").then(target))
         );
+    }
+
+    private static void registerPlace(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        crate.then(Commands.literal("place")
+                .then(Commands.argument(
+                        "crate",
+                        StringArgumentType.word()
+                ).executes(context -> {
+                    CommandSourceStack source = context.getSource();
+
+                    if (!CratePermissions.canManage(
+                            source, "enchantedcrates.place"
+                    )) {
+                        source.sendFailure(Component.literal(
+                                "You cannot place crates."
+                        ));
+                        return 0;
+                    }
+
+                    ServerPlayer player = source.getPlayerOrException();
+
+                    String crateId = StringArgumentType.getString(
+                            context, "crate"
+                    ).toLowerCase(Locale.ROOT);
+
+                    CrateData.CrateDefinition definition =
+                            DATA.getCrates().get(crateId);
+
+                    if (definition == null) {
+                        source.sendFailure(Component.literal(
+                                "That crate does not exist."
+                        ));
+                        return 0;
+                    }
+
+                    String color = definition.shulkerColor
+                            .toLowerCase(Locale.ROOT);
+
+                    Identifier blockId = Identifier.tryParse(
+                            "minecraft:" + color + "_shulker_box"
+                    );
+
+                    if (blockId == null) {
+                        source.sendFailure(Component.literal(
+                                "Invalid shulker color. Use a vanilla shulker color."
+                        ));
+                        return 0;
+                    }
+
+                    Block block = BuiltInRegistries.BLOCK
+                            .getOptional(blockId)
+                            .orElse(null);
+
+                    if (!(block instanceof ShulkerBoxBlock)) {
+                        source.sendFailure(Component.literal(
+                                "That shulker color is not available."
+                        ));
+                        return 0;
+                    }
+
+                    BlockPos pos = player.blockPosition()
+                            .relative(player.getDirection());
+
+                    if (!player.level().getBlockState(pos).isAir()) {
+                        source.sendFailure(Component.literal(
+                                "There is already a block in the placement spot."
+                        ));
+                        return 0;
+                    }
+
+                    if (DATA.getPlacedCrate(
+                            player.level().dimension().location().toString(),
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ()
+                    ) != null) {
+                        source.sendFailure(Component.literal(
+                                "A crate is already saved at that location."
+                        ));
+                        return 0;
+                    }
+
+                    if (!player.level().setBlock(
+                            pos,
+                            block.defaultBlockState(),
+                            3
+                    )) {
+                        source.sendFailure(Component.literal(
+                                "Could not place the crate."
+                        ));
+                        return 0;
+                    }
+
+                    String world = player.level()
+                            .dimension()
+                            .location()
+                            .toString();
+
+                    if (!DATA.placeCrate(
+                            crateId,
+                            world,
+                            pos.getX(),
+                            pos.getY(),
+                            pos.getZ()
+                    )) {
+                        player.level().setBlock(
+                                pos,
+                                Blocks.AIR.defaultBlockState(),
+                                3
+                        );
+
+                        source.sendFailure(Component.literal(
+                                "Could not save the crate location."
+                        ));
+                        return 0;
+                    }
+
+                    source.sendSuccess(
+                            () -> Component.literal(
+                                    "Placed " + definition.displayName
+                                            + " at " + pos.getX()
+                                            + ", " + pos.getY()
+                                            + ", " + pos.getZ()
+                            ).withStyle(ChatFormatting.GREEN),
+                            true
+                    );
+
+                    return 1;
+                })));
     }
 
     private static boolean isValidColor(String color) {
