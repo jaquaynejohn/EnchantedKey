@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -34,6 +35,10 @@ public final class CrateData {
 
     private final Map<String, List<CrateReward>> rewards =
             new HashMap<>();
+
+    // Physical crate locations, saved by world and block position.
+    private final Map<String, CrateLocation> placedCrates =
+            new LinkedHashMap<>();
 
     public static CrateData load() {
         try {
@@ -74,7 +79,7 @@ public final class CrateData {
             String shulkerColor,
             String textColor
     ) {
-        String key = id.toLowerCase();
+        String key = id.toLowerCase(Locale.ROOT);
 
         if (crates.containsKey(key)) {
             return false;
@@ -93,7 +98,7 @@ public final class CrateData {
     }
 
     public synchronized boolean deleteCrate(String id) {
-        String key = id.toLowerCase();
+        String key = id.toLowerCase(Locale.ROOT);
 
         if (crates.remove(key) == null) {
             return false;
@@ -102,12 +107,16 @@ public final class CrateData {
         rewards.remove(key);
         playerKeys.values().forEach(keys -> keys.remove(key));
 
+        placedCrates.entrySet().removeIf(
+                entry -> entry.getValue().crateId.equals(key)
+        );
+
         save();
         return true;
     }
 
     public synchronized boolean crateExists(String id) {
-        return crates.containsKey(id.toLowerCase());
+        return crates.containsKey(id.toLowerCase(Locale.ROOT));
     }
 
     public synchronized Map<String, CrateDefinition> getCrates() {
@@ -118,7 +127,7 @@ public final class CrateData {
             String crateId,
             CrateReward reward
     ) {
-        String key = crateId.toLowerCase();
+        String key = crateId.toLowerCase(Locale.ROOT);
 
         if (!crates.containsKey(key)
                 || reward == null
@@ -139,7 +148,7 @@ public final class CrateData {
             String crateId,
             int index
     ) {
-        String key = crateId.toLowerCase();
+        String key = crateId.toLowerCase(Locale.ROOT);
         List<CrateReward> crateRewards = rewards.get(key);
 
         if (crateRewards == null
@@ -155,7 +164,7 @@ public final class CrateData {
 
     public synchronized List<CrateReward> getRewards(String crateId) {
         List<CrateReward> crateRewards =
-                rewards.get(crateId.toLowerCase());
+                rewards.get(crateId.toLowerCase(Locale.ROOT));
 
         if (crateRewards == null) {
             return new ArrayList<>();
@@ -171,7 +180,9 @@ public final class CrateData {
             return 0;
         }
 
-        return keys.getOrDefault(crateId.toLowerCase(), 0);
+        return keys.getOrDefault(
+                crateId.toLowerCase(Locale.ROOT), 0
+        );
     }
 
     public synchronized void addKeys(
@@ -188,7 +199,7 @@ public final class CrateData {
                 ignored -> new HashMap<>()
         );
 
-        String key = crateId.toLowerCase();
+        String key = crateId.toLowerCase(Locale.ROOT);
 
         keys.put(key, keys.getOrDefault(key, 0) + amount);
         save();
@@ -204,7 +215,7 @@ public final class CrateData {
         }
 
         String playerId = player.toString();
-        String key = crateId.toLowerCase();
+        String key = crateId.toLowerCase(Locale.ROOT);
 
         Map<String, Integer> keys = playerKeys.get(playerId);
 
@@ -222,6 +233,118 @@ public final class CrateData {
 
         save();
         return true;
+    }
+
+    // Save a physical crate location.
+    public synchronized boolean placeCrate(
+            String crateId,
+            String world,
+            int x,
+            int y,
+            int z
+    ) {
+        String id = crateId.toLowerCase(Locale.ROOT);
+
+        if (!crates.containsKey(id)
+                || world == null
+                || world.isBlank()) {
+            return false;
+        }
+
+        String positionKey = getPositionKey(world, x, y, z);
+
+        if (placedCrates.containsKey(positionKey)) {
+            return false;
+        }
+
+        placedCrates.put(positionKey, new CrateLocation(
+                id,
+                world,
+                x,
+                y,
+                z
+        ));
+
+        save();
+        return true;
+    }
+
+    // Remove a saved physical crate location.
+    public synchronized boolean removePlacedCrate(
+            String world,
+            int x,
+            int y,
+            int z
+    ) {
+        String positionKey = getPositionKey(world, x, y, z);
+
+        if (placedCrates.remove(positionKey) == null) {
+            return false;
+        }
+
+        save();
+        return true;
+    }
+
+    // Find a physical crate at a block position.
+    public synchronized CrateLocation getPlacedCrate(
+            String world,
+            int x,
+            int y,
+            int z
+    ) {
+        CrateLocation location = placedCrates.get(
+                getPositionKey(world, x, y, z)
+        );
+
+        if (location == null) {
+            return null;
+        }
+
+        return new CrateLocation(
+                location.crateId,
+                location.world,
+                location.x,
+                location.y,
+                location.z
+        );
+    }
+
+    // Get all saved physical crate locations.
+    public synchronized Map<String, CrateLocation> getPlacedCrates() {
+        return new LinkedHashMap<>(placedCrates);
+    }
+
+    private static String getPositionKey(
+            String world,
+            int x,
+            int y,
+            int z
+    ) {
+        return world + ":" + x + ":" + y + ":" + z;
+    }
+
+    public static final class CrateLocation {
+
+        public String crateId;
+        public String world;
+        public int x;
+        public int y;
+        public int z;
+
+        public CrateLocation(
+                String crateId,
+                String world,
+                int x,
+                int y,
+                int z
+        ) {
+            this.crateId = crateId;
+            this.world = world;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
     }
 
     public static final class CrateDefinition {
