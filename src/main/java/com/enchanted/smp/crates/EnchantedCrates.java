@@ -45,6 +45,9 @@ public final class EnchantedCrates implements ModInitializer {
     public static final org.slf4j.Logger LOGGER =
             org.slf4j.LoggerFactory.getLogger(MOD_ID);
 
+    private static final long RANDOM_KEY_INTERVAL =
+            15L * 60L * 1000L;
+
     private static CrateData DATA;
 
     private static final Map<UUID, GiveawayAnimation> GIVEAWAYS =
@@ -66,14 +69,91 @@ public final class EnchantedCrates implements ModInitializer {
                 }
         );
 
-        ServerTickEvents.END_SERVER_TICK.register(
-                EnchantedCrates::tickGiveaways
-        );
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            tickGiveaways(server);
+            tickRandomKeyRewards(server);
+        });
 
         CrateRewardCommands.registerEvents();
         CrateProtection.registerEvents();
 
         LOGGER.info("EnchantedCrates initialized");
+    }
+
+    private static void tickRandomKeyRewards(MinecraftServer server) {
+        long now = System.currentTimeMillis();
+
+        for (ServerPlayer player :
+                server.getPlayerList().getPlayers()) {
+
+            UUID playerId = player.getUUID();
+
+            long nextReward =
+                    DATA.getNextRandomKeyTime(playerId);
+
+            if (nextReward <= 0L) {
+                DATA.setNextRandomKeyTime(
+                        playerId,
+                        now + RANDOM_KEY_INTERVAL
+                );
+                continue;
+            }
+
+            if (now < nextReward) {
+                continue;
+            }
+
+            List<String> crateIds =
+                    new ArrayList<>(DATA.getCrates().keySet());
+
+            if (crateIds.isEmpty()) {
+                continue;
+            }
+
+            String selectedCrate = crateIds.get(
+                    ThreadLocalRandom.current().nextInt(
+                            crateIds.size()
+                    )
+            );
+
+            CrateData.CrateDefinition definition =
+                    DATA.getCrates().get(selectedCrate);
+
+            if (definition == null) {
+                continue;
+            }
+
+            DATA.addKeys(playerId, selectedCrate, 1);
+
+            DATA.setNextRandomKeyTime(
+                    playerId,
+                    now + RANDOM_KEY_INTERVAL
+            );
+
+            String crateName =
+                    definition.displayName != null
+                            && !definition.displayName.isBlank()
+                            ? definition.displayName
+                            : selectedCrate;
+
+            player.displayClientMessage(
+                    Component.literal(
+                            "You received a "
+                                    + crateName
+                                    + " key!"
+                    ).withStyle(
+                            ChatFormatting.GOLD,
+                            ChatFormatting.BOLD
+                    ),
+                    true
+            );
+
+            LOGGER.info(
+                    "Gave random {} crate key to {}",
+                    selectedCrate,
+                    player.getGameProfile().name()
+            );
+        }
     }
 
     private static void registerCommands(
