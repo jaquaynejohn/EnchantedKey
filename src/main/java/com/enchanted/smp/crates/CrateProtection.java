@@ -4,7 +4,6 @@ package com.enchanted.smp.crates;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
@@ -15,6 +14,7 @@ public final class CrateProtection {
 
     public static void registerEvents() {
 
+        // Left-click: show reward preview.
         PlayerBlockBreakEvents.BEFORE.register(
                 (level, player, pos, state, blockEntity) -> {
                     String world = level.dimension().toString();
@@ -32,8 +32,10 @@ public final class CrateProtection {
                     }
 
                     if (player instanceof ServerPlayer serverPlayer) {
-                        serverPlayer.sendSystemMessage(
-                                Component.literal("This crate is protected.")
+                        CrateMenus.open(
+                                serverPlayer,
+                                crate.crateId,
+                                true
                         );
                     }
 
@@ -41,6 +43,7 @@ public final class CrateProtection {
                 }
         );
 
+        // Right-click: open crate menu.
         UseBlockCallback.EVENT.register(
                 (player, level, hand, hitResult) -> {
                     if (!(level instanceof ServerLevel)) {
@@ -62,10 +65,10 @@ public final class CrateProtection {
                     }
 
                     if (player instanceof ServerPlayer serverPlayer) {
-                        serverPlayer.sendSystemMessage(
-                                Component.literal(
-                                        "Custom crate interface coming next!"
-                                )
+                        CrateMenus.open(
+                                serverPlayer,
+                                crate.crateId,
+                                false
                         );
                     }
 
