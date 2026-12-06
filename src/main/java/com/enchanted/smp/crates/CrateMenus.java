@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.Container;
 
@@ -113,10 +113,10 @@ public final class CrateMenus {
         public void clicked(
                 int slotId,
                 int button,
-                ClickType clickType,
+                ContainerInput input,
                 Player player
         ) {
-            // Prevent all item movement in the display menu.
+            // Prevent item movement.
         }
 
         @Override
