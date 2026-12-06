@@ -16,6 +16,7 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.Entity;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -206,7 +207,11 @@ public final class CrateMenus {
         boolean added = player.getInventory().add(rewardStack);
 
         if (!added && !rewardStack.isEmpty()) {
-            player.drop(rewardStack, false);
+            player.drop(
+                    rewardStack,
+                    false,
+                    Entity.Prediction.DISALLOW
+            );
         }
 
         player.sendSystemMessage(
