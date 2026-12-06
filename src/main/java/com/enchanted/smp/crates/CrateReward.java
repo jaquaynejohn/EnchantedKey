@@ -1,6 +1,8 @@
 
 package com.enchanted.smp.crates;
 
+import net.minecraft.network.chat.TextColor;
+
 public final class CrateReward {
 
     public String itemId;
@@ -49,5 +51,26 @@ public final class CrateReward {
             case "mythic" -> "red";
             default -> "gray";
         };
+    }
+
+    public int getRarityHex() {
+        return switch (rarity.toLowerCase()) {
+            case "common" -> 0xFFFFFF;
+            case "uncommon" -> 0x55FF55;
+            case "rare" -> 0x5555FF;
+            case "epic" -> 0xAA00AA;
+            case "legendary" -> 0xFFAA00;
+            case "mythic" -> 0xFF3333;
+            default -> 0xAAAAAA;
+        };
+    }
+
+    public TextColor getRarityTextColor() {
+        return TextColor.fromRgb(getRarityHex());
+    }
+
+    public String getFormattedRarity() {
+        return rarity.substring(0, 1).toUpperCase()
+                + rarity.substring(1).toLowerCase();
     }
 }
