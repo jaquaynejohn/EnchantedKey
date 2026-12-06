@@ -36,9 +36,12 @@ public final class CrateData {
     private final Map<String, List<CrateReward>> rewards =
             new HashMap<>();
 
-    // Physical crate locations, saved by world and block position.
     private final Map<String, CrateLocation> placedCrates =
             new LinkedHashMap<>();
+
+    // Stores each player's next random key reward time in milliseconds.
+    private final Map<String, Long> nextRandomKeyTimes =
+            new HashMap<>();
 
     public static CrateData load() {
         try {
@@ -47,7 +50,13 @@ public final class CrateData {
             if (Files.exists(FILE)) {
                 try (Reader reader = Files.newBufferedReader(FILE)) {
                     CrateData data = GSON.fromJson(reader, CrateData.class);
-                    return data == null ? new CrateData() : data;
+
+                    if (data == null) {
+                        return new CrateData();
+                    }
+
+                    data.initializeMissingData();
+                    return data;
                 }
             }
         } catch (Exception error) {
@@ -57,6 +66,12 @@ public final class CrateData {
         }
 
         return new CrateData();
+    }
+
+    private void initializeMissingData() {
+        if (nextRandomKeyTimes == null) {
+            // Compatibility with older data files.
+        }
     }
 
     public synchronized void save() {
@@ -235,7 +250,38 @@ public final class CrateData {
         return true;
     }
 
-    // Save a physical crate location.
+    // Get a player's next random key reward timestamp.
+    public synchronized long getNextRandomKeyTime(UUID player) {
+        if (nextRandomKeyTimes == null) {
+            return 0L;
+        }
+
+        return nextRandomKeyTimes.getOrDefault(
+                player.toString(), 0L
+        );
+    }
+
+    // Save a player's next random key reward timestamp.
+    public synchronized void setNextRandomKeyTime(
+            UUID player,
+            long timestamp
+    ) {
+        if (nextRandomKeyTimes == null) {
+            return;
+        }
+
+        nextRandomKeyTimes.put(player.toString(), timestamp);
+        save();
+    }
+
+    // Remove a player's saved random key timer.
+    public synchronized void removeNextRandomKeyTime(UUID player) {
+        if (nextRandomKeyTimes != null
+                && nextRandomKeyTimes.remove(player.toString()) != null) {
+            save();
+        }
+    }
+
     public synchronized boolean placeCrate(
             String crateId,
             String world,
@@ -269,7 +315,6 @@ public final class CrateData {
         return true;
     }
 
-    // Remove a saved physical crate location.
     public synchronized boolean removePlacedCrate(
             String world,
             int x,
@@ -286,7 +331,6 @@ public final class CrateData {
         return true;
     }
 
-    // Find a physical crate at a block position.
     public synchronized CrateLocation getPlacedCrate(
             String world,
             int x,
@@ -310,7 +354,6 @@ public final class CrateData {
         );
     }
 
-    // Get all saved physical crate locations.
     public synchronized Map<String, CrateLocation> getPlacedCrates() {
         return new LinkedHashMap<>(placedCrates);
     }
