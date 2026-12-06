@@ -440,7 +440,7 @@ public final class EnchantedCrates implements ModInitializer {
                                             );
 
                                             return 1;
-                                        })))))))
+                                        }))))))
         );
     }
 
