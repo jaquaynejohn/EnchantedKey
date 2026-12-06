@@ -1,4 +1,3 @@
-
 package com.enchanted.smp.crates;
 
 import com.mojang.brigadier.CommandDispatcher;
@@ -63,6 +62,9 @@ public final class EnchantedCrates implements ModInitializer {
     @Override
     public void onInitialize() {
         DATA = CrateData.load();
+
+        // Register the TAB countdown placeholder
+        RandomKeyPlaceholder.register();
 
         CommandRegistrationCallback.EVENT.register(
                 (dispatcher, registryAccess, environment) -> {
@@ -1040,4 +1042,4 @@ public final class EnchantedCrates implements ModInitializer {
                 "(?i)(#[0-9a-f]{6}|[0-9a-f]{6}|white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)"
         );
     }
-}
+        }
