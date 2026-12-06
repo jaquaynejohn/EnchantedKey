@@ -17,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -136,16 +137,18 @@ public final class EnchantedCrates implements ModInitializer {
                             ? definition.displayName
                             : selectedCrate;
 
-            player.displayClientMessage(
-                    Component.literal(
-                            "You received a "
-                                    + crateName
-                                    + " key!"
-                    ).withStyle(
-                            ChatFormatting.GOLD,
-                            ChatFormatting.BOLD
-                    ),
-                    true
+            player.connection.send(
+                    new ClientboundSystemChatPacket(
+                            Component.literal(
+                                    "You received a "
+                                            + crateName
+                                            + " key!"
+                            ).withStyle(
+                                    ChatFormatting.GOLD,
+                                    ChatFormatting.BOLD
+                            ),
+                            true
+                    )
             );
 
             LOGGER.info(
@@ -433,30 +436,26 @@ public final class EnchantedCrates implements ModInitializer {
                                 )
                         );
 
-                animation.player.connection.send(
-                        new ClientboundSetTitleTextPacket(
-                                Component.literal(
-                                        rollingReward.displayName == null
-                                                ? rollingReward.itemId
-                                                : rollingReward.displayName
-                                ).withStyle(style ->
-                                        style.withColor(
-                                                rollingReward.getRarityTextColor()
-                                        )
+                playerTitle(animation.player,
+                        Component.literal(
+                                rollingReward.displayName == null
+                                        ? rollingReward.itemId
+                                        : rollingReward.displayName
+                        ).withStyle(style ->
+                                style.withColor(
+                                        rollingReward.getRarityTextColor()
                                 )
                         )
                 );
 
-                animation.player.connection.send(
-                        new ClientboundSetSubtitleTextPacket(
-                                Component.literal(
-                                        animation.crateId
-                                                + " | "
-                                                + rollingReward
-                                                        .getFormattedRarity()
+                playerSubtitle(animation.player,
+                        Component.literal(
+                                animation.crateId
+                                        + " | "
+                                        + rollingReward
+                                                .getFormattedRarity()
                                                 .toUpperCase()
-                                ).withStyle(ChatFormatting.YELLOW)
-                        )
+                        ).withStyle(ChatFormatting.YELLOW)
                 );
             }
 
@@ -469,28 +468,24 @@ public final class EnchantedCrates implements ModInitializer {
                     continue;
                 }
 
-                animation.player.connection.send(
-                        new ClientboundSetTitleTextPacket(
-                                Component.literal("YOU WON!")
-                                        .withStyle(ChatFormatting.GOLD,
-                                                ChatFormatting.BOLD)
-                        )
+                playerTitle(animation.player,
+                        Component.literal("YOU WON!")
+                                .withStyle(ChatFormatting.GOLD,
+                                        ChatFormatting.BOLD)
                 );
 
-                animation.player.connection.send(
-                        new ClientboundSetSubtitleTextPacket(
-                                Component.literal(
-                                        animation.selectedReward.displayName
-                                                + " ["
-                                                + animation.selectedReward
-                                                        .getFormattedRarity()
-                                                        .toUpperCase()
-                                                + "]"
-                                ).withStyle(style ->
-                                        style.withColor(
-                                                animation.selectedReward
-                                                        .getRarityTextColor()
-                                        )
+                playerSubtitle(animation.player,
+                        Component.literal(
+                                animation.selectedReward.displayName
+                                        + " ["
+                                        + animation.selectedReward
+                                                .getFormattedRarity()
+                                                .toUpperCase()
+                                        + "]"
+                        ).withStyle(style ->
+                                style.withColor(
+                                        animation.selectedReward
+                                                .getRarityTextColor()
                                 )
                         )
                 );
@@ -524,6 +519,24 @@ public final class EnchantedCrates implements ModInitializer {
                 iterator.remove();
             }
         }
+    }
+
+    private static void playerTitle(
+            ServerPlayer player,
+            Component component
+    ) {
+        player.connection.send(
+                new ClientboundSetTitleTextPacket(component)
+        );
+    }
+
+    private static void playerSubtitle(
+            ServerPlayer player,
+            Component component
+    ) {
+        player.connection.send(
+                new ClientboundSetSubtitleTextPacket(component)
+        );
     }
 
     private static final class GiveawayAnimation {
