@@ -22,6 +22,10 @@ repositories {
             includeGroup "maven.modrinth"
         }
     }
+
+    maven {
+        url = "https://jitpack.io"
+    }
 }
 
 dependencies {
@@ -30,6 +34,8 @@ dependencies {
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
     implementation "maven.modrinth:eXts2L7r:lXytLqWj"
+
+    compileOnly "com.github.NEZNAMY:TAB-API:6.1.2"
 }
 
 processResources {
