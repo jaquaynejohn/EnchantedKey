@@ -1,4 +1,3 @@
-
 package com.enchanted.smp.crates;
 
 import eu.pb4.placeholders.api.Placeholders;
@@ -18,11 +17,11 @@ public final class RandomKeyPlaceholder {
                 Identifier.tryParse("enchantedcrates:nextkey"),
                 (context, argument) -> {
 
-                    if (!context.hasPlayer()) {
+                    if (context.player() == null) {
                         return PlaceholderResult.invalid();
                     }
 
-                    UUID playerId = context.getPlayer().getUUID();
+                    UUID playerId = context.player().getUUID();
 
                     CrateData data = EnchantedCrates.getData();
 
@@ -30,8 +29,7 @@ public final class RandomKeyPlaceholder {
                         return PlaceholderResult.invalid();
                     }
 
-                    long nextReward =
-                            data.getNextRandomKeyTime(playerId);
+                    long nextReward = data.getNextRandomKeyTime(playerId);
 
                     if (nextReward <= 0L) {
                         return PlaceholderResult.value(
