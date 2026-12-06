@@ -225,7 +225,7 @@ public final class CrateMenus {
 
         menu.container.setItem(
                 26,
-                new ItemStack(Items.GRAY_STAINED_GLASS_PANE)
+                new ItemStack(Items.GLASS_PANE)
         );
 
         player.sendSystemMessage(
