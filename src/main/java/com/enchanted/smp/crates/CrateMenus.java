@@ -1,10 +1,13 @@
 
 package com.enchanted.smp.crates;
 
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.SimpleMenuProvider;
@@ -19,10 +22,19 @@ import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.Container;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class CrateMenus {
+
+    private static final Map<UUID, AnimationState> ANIMATIONS =
+            new HashMap<>();
+
+    private static boolean tickerRegistered = false;
 
     private CrateMenus() {}
 
@@ -58,31 +70,11 @@ public final class CrateMenus {
                 break;
             }
 
-            Identifier itemId = Identifier.tryParse(reward.itemId);
+            ItemStack stack = createRewardStack(reward);
 
-            if (itemId == null) {
-                continue;
+            if (!stack.isEmpty()) {
+                container.setItem(slot++, stack);
             }
-
-            var item = BuiltInRegistries.ITEM
-                    .getOptional(itemId)
-                    .orElse(null);
-
-            if (item == null) {
-                continue;
-            }
-
-            ItemStack stack = new ItemStack(item, reward.amount);
-
-            if (reward.displayName != null
-                    && !reward.displayName.isBlank()) {
-                stack.set(
-                        DataComponents.CUSTOM_NAME,
-                        Component.literal(reward.displayName)
-                );
-            }
-
-            container.setItem(slot++, stack);
         }
 
         if (!preview) {
@@ -113,24 +105,68 @@ public final class CrateMenus {
         ));
     }
 
-    private static void openCrate(
-            ServerPlayer player,
-            String crateId
-    ) {
-        CrateData data = EnchantedCrates.getData();
+    private static ItemStack createRewardStack(CrateReward reward) {
+        if (reward == null || !reward.isValid()) {
+            return ItemStack.EMPTY;
+        }
 
-        List<CrateReward> rewards = data.getRewards(crateId);
+        Identifier itemId = Identifier.tryParse(reward.itemId);
 
-        if (data.getKeys(player.getUUID(), crateId) < 1) {
-            player.sendSystemMessage(
-                    Component.literal("§cYou need a key to open this crate.")
+        if (itemId == null) {
+            return ItemStack.EMPTY;
+        }
+
+        var item = BuiltInRegistries.ITEM
+                .getOptional(itemId)
+                .orElse(null);
+
+        if (item == null) {
+            return ItemStack.EMPTY;
+        }
+
+        ItemStack stack = new ItemStack(item, reward.amount);
+
+        if (reward.displayName != null
+                && !reward.displayName.isBlank()) {
+            stack.set(
+                    DataComponents.CUSTOM_NAME,
+                    Component.literal(reward.displayName)
             );
+        }
+
+        return stack;
+    }
+
+    private static void registerTicker() {
+        if (tickerRegistered) {
             return;
         }
 
-        if (rewards.isEmpty()) {
+        tickerRegistered = true;
+
+        ServerTickEvents.END_SERVER_TICK.register(
+                CrateMenus::tickAnimations
+        );
+    }
+
+    private static void startOpening(
+            ServerPlayer player,
+            ReadOnlyCrateMenu menu
+    ) {
+        UUID playerId = player.getUUID();
+
+        if (ANIMATIONS.containsKey(playerId)) {
+            return;
+        }
+
+        CrateData data = EnchantedCrates.getData();
+
+        List<CrateReward> rewards =
+                data.getRewards(menu.crateId);
+
+        if (data.getKeys(playerId, menu.crateId) < 1) {
             player.sendSystemMessage(
-                    Component.literal("§cThis crate has no rewards yet.")
+                    Component.literal("§cYou need a key to open this crate.")
             );
             return;
         }
@@ -143,10 +179,9 @@ public final class CrateMenus {
                 continue;
             }
 
-            Identifier itemId = Identifier.tryParse(reward.itemId);
+            ItemStack stack = createRewardStack(reward);
 
-            if (itemId == null
-                    || BuiltInRegistries.ITEM.getOptional(itemId).isEmpty()) {
+            if (stack.isEmpty()) {
                 continue;
             }
 
@@ -174,54 +209,128 @@ public final class CrateMenus {
             }
         }
 
-        Identifier rewardId = Identifier.tryParse(selected.itemId);
-
-        var item = BuiltInRegistries.ITEM
-                .getOptional(rewardId)
-                .orElse(null);
-
-        if (item == null) {
-            player.sendSystemMessage(
-                    Component.literal("§cThat reward item is invalid.")
-            );
-            return;
-        }
-
-        if (!data.takeKeys(player.getUUID(), crateId, 1)) {
+        if (!data.takeKeys(playerId, menu.crateId, 1)) {
             player.sendSystemMessage(
                     Component.literal("§cYou do not have a key.")
             );
             return;
         }
 
-        ItemStack rewardStack = new ItemStack(item, selected.amount);
+        menu.setOpening(true);
 
-        if (selected.displayName != null
-                && !selected.displayName.isBlank()) {
-            rewardStack.set(
-                    DataComponents.CUSTOM_NAME,
-                    Component.literal(selected.displayName)
-            );
-        }
+        menu.container.setItem(
+                13,
+                new ItemStack(Items.CLOCK)
+        );
 
-        boolean added = player.getInventory().add(rewardStack);
-
-        if (!added && !rewardStack.isEmpty()) {
-            player.drop(
-                    rewardStack,
-                    false,
-                    Prediction.SERVER_ONLY
-            );
-        }
+        menu.container.setItem(
+                26,
+                new ItemStack(Items.GRAY_STAINED_GLASS_PANE)
+        );
 
         player.sendSystemMessage(
-                Component.literal(
-                        "§6You opened " + crateId
-                                + " and received "
-                                + selected.displayName
-                                + "!"
+                Component.literal("§6Opening " + menu.crateId + "...")
+        );
+
+        ANIMATIONS.put(
+                playerId,
+                new AnimationState(
+                        player,
+                        menu,
+                        selected,
+                        validRewards
                 )
         );
+
+        registerTicker();
+    }
+
+    private static void tickAnimations(MinecraftServer server) {
+        Iterator<Map.Entry<UUID, AnimationState>> iterator =
+                ANIMATIONS.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            AnimationState animation = iterator.next().getValue();
+
+            animation.ticks++;
+
+            if (animation.ticks % 2 == 0
+                    && animation.ticks < 40) {
+
+                CrateReward randomReward =
+                        animation.rewards.get(
+                                ThreadLocalRandom.current().nextInt(
+                                        animation.rewards.size()
+                                )
+                        );
+
+                ItemStack rollingStack =
+                        createRewardStack(randomReward);
+
+                if (!rollingStack.isEmpty()) {
+                    animation.menu.container.setItem(
+                            13,
+                            rollingStack
+                    );
+                }
+            }
+
+            if (animation.ticks >= 40) {
+                ItemStack winningStack =
+                        createRewardStack(animation.selected);
+
+                animation.menu.container.setItem(
+                        13,
+                        winningStack.copy()
+                );
+
+                animation.player.sendSystemMessage(
+                        Component.literal(
+                                "§6§lCRATE OPENED! §eYou won "
+                                        + animation.selected.displayName
+                                        + "!"
+                        )
+                );
+
+                boolean added = animation.player
+                        .getInventory()
+                        .add(winningStack);
+
+                if (!added && !winningStack.isEmpty()) {
+                    animation.player.drop(
+                            winningStack,
+                            false,
+                            Prediction.SERVER_ONLY
+                    );
+                }
+
+                animation.menu.setOpening(false);
+
+                iterator.remove();
+            }
+        }
+    }
+
+    private static final class AnimationState {
+
+        private final ServerPlayer player;
+        private final ReadOnlyCrateMenu menu;
+        private final CrateReward selected;
+        private final List<CrateReward> rewards;
+
+        private int ticks = 0;
+
+        private AnimationState(
+                ServerPlayer player,
+                ReadOnlyCrateMenu menu,
+                CrateReward selected,
+                List<CrateReward> rewards
+        ) {
+            this.player = player;
+            this.menu = menu;
+            this.selected = selected;
+            this.rewards = rewards;
+        }
     }
 
     private static final class ReadOnlyCrateMenu
@@ -229,6 +338,9 @@ public final class CrateMenus {
 
         private final String crateId;
         private final boolean preview;
+        private final SimpleContainer container;
+
+        private boolean opening = false;
 
         ReadOnlyCrateMenu(
                 int containerId,
@@ -247,6 +359,11 @@ public final class CrateMenus {
 
             this.crateId = crateId;
             this.preview = preview;
+            this.container = (SimpleContainer) container;
+        }
+
+        private void setOpening(boolean opening) {
+            this.opening = opening;
         }
 
         @Override
@@ -256,12 +373,12 @@ public final class CrateMenus {
                 ContainerInput input,
                 Player player
         ) {
-            if (preview || slotId != 26) {
+            if (preview || opening || slotId != 26) {
                 return;
             }
 
             if (player instanceof ServerPlayer serverPlayer) {
-                openCrate(serverPlayer, crateId);
+                startOpening(serverPlayer, this);
             }
         }
 
