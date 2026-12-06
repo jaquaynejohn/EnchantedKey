@@ -131,6 +131,11 @@ public final class CrateMenus {
             stack.set(
                     DataComponents.CUSTOM_NAME,
                     Component.literal(reward.displayName)
+                            .withStyle(style ->
+                                    style.withColor(
+                                            reward.getRarityTextColor()
+                                    )
+                            )
             );
         }
 
@@ -284,13 +289,37 @@ public final class CrateMenus {
                         winningStack.copy()
                 );
 
-                animation.player.sendSystemMessage(
-                        Component.literal(
-                                "§6§lCRATE OPENED! §eYou won "
-                                        + animation.selected.displayName
-                                        + "!"
+                Component winMessage = Component.literal("CRATE OPENED! ")
+                        .withStyle(style -> style.withColor(0xFFAA00))
+                        .append(
+                                Component.literal("You won ")
+                                        .withStyle(style ->
+                                                style.withColor(0xFFFF55)
+                                        )
                         )
-                );
+                        .append(
+                                Component.literal(
+                                        animation.selected.displayName
+                                ).withStyle(style ->
+                                        style.withColor(
+                                                animation.selected
+                                                        .getRarityTextColor()
+                                        )
+                                )
+                        )
+                        .append(
+                                Component.literal(
+                                        " [" + animation.selected
+                                                .getFormattedRarity() + "]!"
+                                ).withStyle(style ->
+                                        style.withColor(
+                                                animation.selected
+                                                        .getRarityTextColor()
+                                        )
+                                )
+                        );
+
+                animation.player.sendSystemMessage(winMessage);
 
                 boolean added = animation.player
                         .getInventory()
