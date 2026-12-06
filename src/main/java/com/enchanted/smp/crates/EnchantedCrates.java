@@ -128,9 +128,7 @@ public final class EnchantedCrates implements ModInitializer {
                     );
 
                     source.sendSuccess(
-                            () -> Component.literal(
-                                    "/crate place <crate>"
-                            ),
+                            () -> Component.literal("/crate place <crate>"),
                             false
                     );
 
@@ -510,8 +508,10 @@ public final class EnchantedCrates implements ModInitializer {
                         return 0;
                     }
 
+                    String world = player.level().dimension().toString();
+
                     if (DATA.getPlacedCrate(
-                            player.level().dimension().location().toString(),
+                            world,
                             pos.getX(),
                             pos.getY(),
                             pos.getZ()
@@ -532,11 +532,6 @@ public final class EnchantedCrates implements ModInitializer {
                         ));
                         return 0;
                     }
-
-                    String world = player.level()
-                            .dimension()
-                            .location()
-                            .toString();
 
                     if (!DATA.placeCrate(
                             crateId,
