@@ -1,3 +1,4 @@
+
 package com.enchanted.smp.crates;
 
 import com.mojang.brigadier.CommandDispatcher;
@@ -53,7 +54,8 @@ public final class EnchantedCrates implements ModInitializer {
     private static final Map<UUID, GiveawayAnimation> GIVEAWAYS =
             new HashMap<>();
 
-    private EnchantedCrates() {}
+    // FIX: Fabric needs a public constructor.
+    public EnchantedCrates() {}
 
     public static CrateData getData() {
         return DATA;
@@ -63,7 +65,6 @@ public final class EnchantedCrates implements ModInitializer {
     public void onInitialize() {
         DATA = CrateData.load();
 
-        // Register the TAB countdown placeholder
         RandomKeyPlaceholder.register();
 
         CommandRegistrationCallback.EVENT.register(
@@ -86,52 +87,32 @@ public final class EnchantedCrates implements ModInitializer {
     private static void tickRandomKeyRewards(MinecraftServer server) {
         long now = System.currentTimeMillis();
 
-        for (ServerPlayer player :
-                server.getPlayerList().getPlayers()) {
-
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             UUID playerId = player.getUUID();
-
-            long nextReward =
-                    DATA.getNextRandomKeyTime(playerId);
+            long nextReward = DATA.getNextRandomKeyTime(playerId);
 
             if (nextReward <= 0L) {
-                DATA.setNextRandomKeyTime(
-                        playerId,
-                        now + RANDOM_KEY_INTERVAL
-                );
+                DATA.setNextRandomKeyTime(playerId, now + RANDOM_KEY_INTERVAL);
                 continue;
             }
 
-            if (now < nextReward) {
-                continue;
-            }
+            if (now < nextReward) continue;
 
-            List<String> crateIds =
-                    new ArrayList<>(DATA.getCrates().keySet());
+            List<String> crateIds = new ArrayList<>(DATA.getCrates().keySet());
 
-            if (crateIds.isEmpty()) {
-                continue;
-            }
+            if (crateIds.isEmpty()) continue;
 
             String selectedCrate = crateIds.get(
-                    ThreadLocalRandom.current().nextInt(
-                            crateIds.size()
-                    )
+                    ThreadLocalRandom.current().nextInt(crateIds.size())
             );
 
             CrateData.CrateDefinition definition =
                     DATA.getCrates().get(selectedCrate);
 
-            if (definition == null) {
-                continue;
-            }
+            if (definition == null) continue;
 
             DATA.addKeys(playerId, selectedCrate, 1);
-
-            DATA.setNextRandomKeyTime(
-                    playerId,
-                    now + RANDOM_KEY_INTERVAL
-            );
+            DATA.setNextRandomKeyTime(playerId, now + RANDOM_KEY_INTERVAL);
 
             String crateName =
                     definition.displayName != null
@@ -141,14 +122,8 @@ public final class EnchantedCrates implements ModInitializer {
 
             player.connection.send(
                     new ClientboundSystemChatPacket(
-                            Component.literal(
-                                    "You received a "
-                                            + crateName
-                                            + " key!"
-                            ).withStyle(
-                                    ChatFormatting.GOLD,
-                                    ChatFormatting.BOLD
-                            ),
+                            Component.literal("You received a " + crateName + " key!")
+                                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD),
                             true
                     )
             );
@@ -192,9 +167,7 @@ public final class EnchantedCrates implements ModInitializer {
                             ).trim();
 
                             if (message.isEmpty()) {
-                                source.sendFailure(Component.literal(
-                                        "Usage: /hbc <text>"
-                                ));
+                                source.sendFailure(Component.literal("Usage: /hbc <text>"));
                                 return 0;
                             }
 
@@ -216,12 +189,10 @@ public final class EnchantedCrates implements ModInitializer {
                 Commands.literal("key")
                         .then(Commands.literal("all")
                                 .executes(context -> {
-                                    CommandSourceStack source =
-                                            context.getSource();
+                                    CommandSourceStack source = context.getSource();
 
                                     if (!CratePermissions.canManage(
-                                            source,
-                                            "enchantedcrates.key.all"
+                                            source, "enchantedcrates.key.all"
                                     )) {
                                         source.sendFailure(Component.literal(
                                                 "You cannot start a crate giveaway."
@@ -229,11 +200,9 @@ public final class EnchantedCrates implements ModInitializer {
                                         return 0;
                                     }
 
-                                    MinecraftServer server =
-                                            source.getServer();
+                                    MinecraftServer server = source.getServer();
 
-                                    if (server.getPlayerList()
-                                            .getPlayers().isEmpty()) {
+                                    if (server.getPlayerList().getPlayers().isEmpty()) {
                                         source.sendFailure(Component.literal(
                                                 "There are no online players."
                                         ));
@@ -270,28 +239,17 @@ public final class EnchantedCrates implements ModInitializer {
     }
 
     private static int startGiveaway(MinecraftServer server) {
-        List<String> crateIds =
-                new ArrayList<>(DATA.getCrates().keySet());
-
+        List<String> crateIds = new ArrayList<>(DATA.getCrates().keySet());
         int started = 0;
 
-        for (ServerPlayer player :
-                server.getPlayerList().getPlayers()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (GIVEAWAYS.containsKey(player.getUUID())) continue;
 
-            if (GIVEAWAYS.containsKey(player.getUUID())) {
-                continue;
-            }
-
-            List<CrateReward> availableRewards =
-                    new ArrayList<>();
-
-            List<String> availableCrates =
-                    new ArrayList<>();
+            List<CrateReward> availableRewards = new ArrayList<>();
+            List<String> availableCrates = new ArrayList<>();
 
             for (String crateId : crateIds) {
-                List<CrateReward> rewards =
-                        DATA.getRewards(crateId);
-
+                List<CrateReward> rewards = DATA.getRewards(crateId);
                 boolean hasValidReward = false;
 
                 for (CrateReward reward : rewards) {
@@ -301,63 +259,41 @@ public final class EnchantedCrates implements ModInitializer {
                     }
                 }
 
-                if (hasValidReward) {
-                    availableCrates.add(crateId);
-                }
+                if (hasValidReward) availableCrates.add(crateId);
             }
 
-            if (availableCrates.isEmpty()) {
-                continue;
-            }
+            if (availableCrates.isEmpty()) continue;
 
             String selectedCrate = availableCrates.get(
-                    ThreadLocalRandom.current().nextInt(
-                            availableCrates.size()
-                    )
+                    ThreadLocalRandom.current().nextInt(availableCrates.size())
             );
 
-            for (CrateReward reward :
-                    DATA.getRewards(selectedCrate)) {
+            for (CrateReward reward : DATA.getRewards(selectedCrate)) {
                 if (createGiveawayStack(reward) != null) {
                     availableRewards.add(reward);
                 }
             }
 
-            if (availableRewards.isEmpty()) {
-                continue;
-            }
+            if (availableRewards.isEmpty()) continue;
 
-            CrateReward selectedReward =
-                    availableRewards.get(
-                            ThreadLocalRandom.current().nextInt(
-                                    availableRewards.size()
-                            )
-                    );
+            CrateReward selectedReward = availableRewards.get(
+                    ThreadLocalRandom.current().nextInt(availableRewards.size())
+            );
 
             GIVEAWAYS.put(
                     player.getUUID(),
                     new GiveawayAnimation(
-                            player,
-                            selectedCrate,
-                            selectedReward,
-                            availableRewards
+                            player, selectedCrate, selectedReward, availableRewards
                     )
             );
 
-            player.connection.send(
-                    new ClientboundSetTitlesAnimationPacket(
-                            0, 30, 10
-                    )
-            );
-
+            player.connection.send(new ClientboundSetTitlesAnimationPacket(0, 30, 10));
             player.connection.send(
                     new ClientboundSetTitleTextPacket(
                             Component.literal("CRATE GIVEAWAY")
-                                    .withStyle(ChatFormatting.GOLD,
-                                            ChatFormatting.BOLD)
+                                    .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
                     )
             );
-
             player.connection.send(
                     new ClientboundSetSubtitleTextPacket(
                             Component.literal("Picking your random reward...")
@@ -371,43 +307,27 @@ public final class EnchantedCrates implements ModInitializer {
         return started;
     }
 
-    private static ItemStack createGiveawayStack(
-            CrateReward reward
-    ) {
-        if (reward == null || !reward.isValid()) {
-            return null;
-        }
+    private static ItemStack createGiveawayStack(CrateReward reward) {
+        if (reward == null || !reward.isValid()) return null;
 
         Identifier itemId = Identifier.tryParse(reward.itemId);
+        if (itemId == null) return null;
 
-        if (itemId == null) {
-            return null;
-        }
-
-        var item = BuiltInRegistries.ITEM
-                .getOptional(itemId)
-                .orElse(null);
-
-        if (item == null) {
-            return null;
-        }
+        var item = BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
+        if (item == null) return null;
 
         ItemStack stack = new ItemStack(item, reward.amount);
 
         String name =
-                reward.displayName != null
-                        && !reward.displayName.isBlank()
+                reward.displayName != null && !reward.displayName.isBlank()
                         ? reward.displayName
                         : stack.getItem().getName(stack).getString();
 
         stack.set(
                 DataComponents.CUSTOM_NAME,
                 Component.literal(
-                        name + " [" + reward.getFormattedRarity().toUpperCase()
-                                + "]"
-                ).withStyle(style ->
-                        style.withColor(reward.getRarityTextColor())
-                )
+                        name + " [" + reward.getFormattedRarity().toUpperCase() + "]"
+                ).withStyle(style -> style.withColor(reward.getRarityTextColor()))
         );
 
         return stack;
@@ -418,8 +338,7 @@ public final class EnchantedCrates implements ModInitializer {
                 GIVEAWAYS.entrySet().iterator();
 
         while (iterator.hasNext()) {
-            GiveawayAnimation animation =
-                    iterator.next().getValue();
+            GiveawayAnimation animation = iterator.next().getValue();
 
             if (animation.player.isRemoved()) {
                 iterator.remove();
@@ -428,15 +347,10 @@ public final class EnchantedCrates implements ModInitializer {
 
             animation.ticks++;
 
-            if (animation.ticks % 2 == 0
-                    && animation.ticks < 40) {
-
-                CrateReward rollingReward =
-                        animation.rewards.get(
-                                ThreadLocalRandom.current().nextInt(
-                                        animation.rewards.size()
-                                )
-                        );
+            if (animation.ticks % 2 == 0 && animation.ticks < 40) {
+                CrateReward rollingReward = animation.rewards.get(
+                        ThreadLocalRandom.current().nextInt(animation.rewards.size())
+                );
 
                 playerTitle(animation.player,
                         Component.literal(
@@ -444,26 +358,20 @@ public final class EnchantedCrates implements ModInitializer {
                                         ? rollingReward.itemId
                                         : rollingReward.displayName
                         ).withStyle(style ->
-                                style.withColor(
-                                        rollingReward.getRarityTextColor()
-                                )
+                                style.withColor(rollingReward.getRarityTextColor())
                         )
                 );
 
                 playerSubtitle(animation.player,
                         Component.literal(
-                                animation.crateId
-                                        + " | "
-                                        + rollingReward
-                                                .getFormattedRarity()
-                                                .toUpperCase()
+                                animation.crateId + " | "
+                                        + rollingReward.getFormattedRarity().toUpperCase()
                         ).withStyle(ChatFormatting.YELLOW)
                 );
             }
 
             if (animation.ticks >= 40) {
-                ItemStack winningStack =
-                        createGiveawayStack(animation.selectedReward);
+                ItemStack winningStack = createGiveawayStack(animation.selectedReward);
 
                 if (winningStack == null) {
                     iterator.remove();
@@ -472,48 +380,32 @@ public final class EnchantedCrates implements ModInitializer {
 
                 playerTitle(animation.player,
                         Component.literal("YOU WON!")
-                                .withStyle(ChatFormatting.GOLD,
-                                        ChatFormatting.BOLD)
+                                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
                 );
 
                 playerSubtitle(animation.player,
                         Component.literal(
                                 animation.selectedReward.displayName
-                                        + " ["
-                                        + animation.selectedReward
-                                                .getFormattedRarity()
-                                                .toUpperCase()
-                                        + "]"
+                                        + " [" + animation.selectedReward
+                                                .getFormattedRarity().toUpperCase() + "]"
                         ).withStyle(style ->
-                                style.withColor(
-                                        animation.selectedReward
-                                                .getRarityTextColor()
-                                )
+                                style.withColor(animation.selectedReward.getRarityTextColor())
                         )
                 );
 
-                boolean added = animation.player
-                        .getInventory()
-                        .add(winningStack);
+                boolean added = animation.player.getInventory().add(winningStack);
 
                 if (!added && !winningStack.isEmpty()) {
-                    animation.player.drop(
-                            winningStack,
-                            false,
-                            Prediction.SERVER_ONLY
-                    );
+                    animation.player.drop(winningStack, false, Prediction.SERVER_ONLY);
                 }
 
-                for (ServerPlayer online :
-                        server.getPlayerList().getPlayers()) {
+                for (ServerPlayer online : server.getPlayerList().getPlayers()) {
                     online.sendSystemMessage(
                             Component.literal(
                                     animation.player.getGameProfile().name()
                                             + " won "
                                             + animation.selectedReward.displayName
-                                            + " from the "
-                                            + animation.crateId
-                                            + " crate!"
+                                            + " from the " + animation.crateId + " crate!"
                             ).withStyle(ChatFormatting.GOLD)
                     );
                 }
@@ -523,31 +415,19 @@ public final class EnchantedCrates implements ModInitializer {
         }
     }
 
-    private static void playerTitle(
-            ServerPlayer player,
-            Component component
-    ) {
-        player.connection.send(
-                new ClientboundSetTitleTextPacket(component)
-        );
+    private static void playerTitle(ServerPlayer player, Component component) {
+        player.connection.send(new ClientboundSetTitleTextPacket(component));
     }
 
-    private static void playerSubtitle(
-            ServerPlayer player,
-            Component component
-    ) {
-        player.connection.send(
-                new ClientboundSetSubtitleTextPacket(component)
-        );
+    private static void playerSubtitle(ServerPlayer player, Component component) {
+        player.connection.send(new ClientboundSetSubtitleTextPacket(component));
     }
 
     private static final class GiveawayAnimation {
-
         private final ServerPlayer player;
         private final String crateId;
         private final CrateReward selectedReward;
         private final List<CrateReward> rewards;
-
         private int ticks;
 
         private GiveawayAnimation(
@@ -569,49 +449,36 @@ public final class EnchantedCrates implements ModInitializer {
     ) {
         var crate = Commands.literal("crate");
 
-        crate.then(Commands.literal("help")
-                .executes(context -> {
-                    CommandSourceStack source = context.getSource();
+        crate.then(Commands.literal("help").executes(context -> {
+            CommandSourceStack source = context.getSource();
 
-                    source.sendSuccess(
-                            () -> Component.literal("EnchantedCrates Commands")
-                                    .withStyle(ChatFormatting.AQUA),
-                            false
-                    );
+            source.sendSuccess(
+                    () -> Component.literal("EnchantedCrates Commands")
+                            .withStyle(ChatFormatting.AQUA), false
+            );
+            source.sendSuccess(
+                    () -> Component.literal(
+                            "/crate create <id> <name> <shulker> <textcolor>"
+                    ), false
+            );
+            source.sendSuccess(
+                    () -> Component.literal("/crate list | delete <id> | keys"),
+                    false
+            );
+            source.sendSuccess(
+                    () -> Component.literal("/crate place <crate>"), false
+            );
+            source.sendSuccess(
+                    () -> Component.literal(
+                            "/crate key give/take <player> <crate> <amount>"
+                    ), false
+            );
+            source.sendSuccess(
+                    () -> Component.literal("/key all"), false
+            );
 
-                    source.sendSuccess(
-                            () -> Component.literal(
-                                    "/crate create <id> <name> <shulker> <textcolor>"
-                            ),
-                            false
-                    );
-
-                    source.sendSuccess(
-                            () -> Component.literal(
-                                    "/crate list | delete <id> | keys"
-                            ),
-                            false
-                    );
-
-                    source.sendSuccess(
-                            () -> Component.literal("/crate place <crate>"),
-                            false
-                    );
-
-                    source.sendSuccess(
-                            () -> Component.literal(
-                                    "/crate key give/take <player> <crate> <amount>"
-                            ),
-                            false
-                    );
-
-                    source.sendSuccess(
-                            () -> Component.literal("/key all"),
-                            false
-                    );
-
-                    return 1;
-                }));
+            return 1;
+        }));
 
         registerCreate(crate);
         registerList(crate);
@@ -635,36 +502,24 @@ public final class EnchantedCrates implements ModInitializer {
         textColor.executes(context -> {
             CommandSourceStack source = context.getSource();
 
-            if (!CratePermissions.canManage(
-                    source, "enchantedcrates.create"
-            )) {
-                source.sendFailure(Component.literal(
-                        "You cannot create crates."
-                ));
+            if (!CratePermissions.canManage(source, "enchantedcrates.create")) {
+                source.sendFailure(Component.literal("You cannot create crates."));
                 return 0;
             }
 
             String crateId = StringArgumentType.getString(context, "id");
             String crateName = StringArgumentType.getString(context, "name");
             String crateShulker = StringArgumentType.getString(context, "shulker");
-            String crateTextColor = StringArgumentType.getString(
-                    context, "textcolor"
-            );
+            String crateTextColor = StringArgumentType.getString(context, "textcolor");
 
-            if (!isValidColor(crateShulker)
-                    || !isValidColor(crateTextColor)) {
+            if (!isValidColor(crateShulker) || !isValidColor(crateTextColor)) {
                 source.sendFailure(Component.literal(
                         "Invalid color. Use a Minecraft color name or HEX color."
                 ));
                 return 0;
             }
 
-            if (!DATA.createCrate(
-                    crateId,
-                    crateName,
-                    crateShulker,
-                    crateTextColor
-            )) {
+            if (!DATA.createCrate(crateId, crateName, crateShulker, crateTextColor)) {
                 source.sendFailure(Component.literal(
                         "A crate with that ID already exists."
                 ));
@@ -672,10 +527,8 @@ public final class EnchantedCrates implements ModInitializer {
             }
 
             source.sendSuccess(
-                    () -> Component.literal(
-                            "Created crate: " + crateName
-                    ).withStyle(ChatFormatting.GREEN),
-                    true
+                    () -> Component.literal("Created crate: " + crateName)
+                            .withStyle(ChatFormatting.GREEN), true
             );
 
             return 1;
@@ -690,33 +543,25 @@ public final class EnchantedCrates implements ModInitializer {
     private static void registerList(
             com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
     ) {
-        crate.then(Commands.literal("list")
-                .executes(context -> {
-                    CommandSourceStack source = context.getSource();
+        crate.then(Commands.literal("list").executes(context -> {
+            CommandSourceStack source = context.getSource();
+            Map<String, CrateData.CrateDefinition> crates = DATA.getCrates();
 
-                    Map<String, CrateData.CrateDefinition> crates =
-                            DATA.getCrates();
+            source.sendSuccess(
+                    () -> Component.literal("Crates: " + crates.size())
+                            .withStyle(ChatFormatting.GOLD), false
+            );
 
-                    source.sendSuccess(
-                            () -> Component.literal(
-                                    "Crates: " + crates.size()
-                            ).withStyle(ChatFormatting.GOLD),
-                            false
-                    );
+            for (Map.Entry<String, CrateData.CrateDefinition> entry : crates.entrySet()) {
+                source.sendSuccess(
+                        () -> Component.literal(
+                                entry.getKey() + " - " + entry.getValue().displayName
+                        ).withStyle(ChatFormatting.AQUA), false
+                );
+            }
 
-                    for (Map.Entry<String, CrateData.CrateDefinition> entry
-                            : crates.entrySet()) {
-                        source.sendSuccess(
-                                () -> Component.literal(
-                                        entry.getKey() + " - "
-                                                + entry.getValue().displayName
-                                ).withStyle(ChatFormatting.AQUA),
-                                false
-                        );
-                    }
-
-                    return 1;
-                }));
+            return 1;
+        }));
     }
 
     private static void registerDelete(
@@ -727,29 +572,21 @@ public final class EnchantedCrates implements ModInitializer {
         id.executes(context -> {
             CommandSourceStack source = context.getSource();
 
-            if (!CratePermissions.canManage(
-                    source, "enchantedcrates.delete"
-            )) {
-                source.sendFailure(Component.literal(
-                        "You cannot delete crates."
-                ));
+            if (!CratePermissions.canManage(source, "enchantedcrates.delete")) {
+                source.sendFailure(Component.literal("You cannot delete crates."));
                 return 0;
             }
 
             String crateId = StringArgumentType.getString(context, "id");
 
             if (!DATA.deleteCrate(crateId)) {
-                source.sendFailure(Component.literal(
-                        "That crate does not exist."
-                ));
+                source.sendFailure(Component.literal("That crate does not exist."));
                 return 0;
             }
 
             source.sendSuccess(
-                    () -> Component.literal(
-                            "Deleted crate " + crateId
-                    ).withStyle(ChatFormatting.GREEN),
-                    true
+                    () -> Component.literal("Deleted crate " + crateId)
+                            .withStyle(ChatFormatting.GREEN), true
             );
 
             return 1;
@@ -761,30 +598,25 @@ public final class EnchantedCrates implements ModInitializer {
     private static void registerKeys(
             com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
     ) {
-        crate.then(Commands.literal("keys")
-                .executes(context -> {
-                    ServerPlayer player =
-                            context.getSource().getPlayerOrException();
+        crate.then(Commands.literal("keys").executes(context -> {
+            ServerPlayer player = context.getSource().getPlayerOrException();
+            Map<String, CrateData.CrateDefinition> crates = DATA.getCrates();
 
-                    Map<String, CrateData.CrateDefinition> crates =
-                            DATA.getCrates();
+            player.sendSystemMessage(
+                    Component.literal("Your crate keys:")
+                            .withStyle(ChatFormatting.GOLD)
+            );
 
-                    player.sendSystemMessage(
-                            Component.literal("Your crate keys:")
-                                    .withStyle(ChatFormatting.GOLD)
-                    );
+            for (String id : crates.keySet()) {
+                int amount = DATA.getKeys(player.getUUID(), id);
+                player.sendSystemMessage(
+                        Component.literal(id + ": " + amount)
+                                .withStyle(ChatFormatting.AQUA)
+                );
+            }
 
-                    for (String id : crates.keySet()) {
-                        int amount = DATA.getKeys(player.getUUID(), id);
-
-                        player.sendSystemMessage(
-                                Component.literal(id + ": " + amount)
-                                        .withStyle(ChatFormatting.AQUA)
-                        );
-                    }
-
-                    return 1;
-                }));
+            return 1;
+        }));
     }
 
     private static void registerKeyGive(
@@ -793,33 +625,23 @@ public final class EnchantedCrates implements ModInitializer {
         var target = Commands.argument("target", EntityArgument.player());
         var crateId = Commands.argument("crate", StringArgumentType.word());
         var amount = Commands.argument(
-                "amount",
-                IntegerArgumentType.integer(1, 1000000)
+                "amount", IntegerArgumentType.integer(1, 1000000)
         );
 
         amount.executes(context -> {
             CommandSourceStack source = context.getSource();
 
-            if (!CratePermissions.canManage(
-                    source, "enchantedcrates.key.give"
-            )) {
-                source.sendFailure(Component.literal(
-                        "You cannot give crate keys."
-                ));
+            if (!CratePermissions.canManage(source, "enchantedcrates.key.give")) {
+                source.sendFailure(Component.literal("You cannot give crate keys."));
                 return 0;
             }
 
-            ServerPlayer player = EntityArgument.getPlayer(
-                    context, "target"
-            );
-
+            ServerPlayer player = EntityArgument.getPlayer(context, "target");
             String id = StringArgumentType.getString(context, "crate");
             int count = IntegerArgumentType.getInteger(context, "amount");
 
             if (!DATA.crateExists(id)) {
-                source.sendFailure(Component.literal(
-                        "That crate does not exist."
-                ));
+                source.sendFailure(Component.literal("That crate does not exist."));
                 return 0;
             }
 
@@ -827,17 +649,14 @@ public final class EnchantedCrates implements ModInitializer {
 
             source.sendSuccess(
                     () -> Component.literal(
-                            "Gave " + count + " " + id
-                                    + " key(s) to "
+                            "Gave " + count + " " + id + " key(s) to "
                                     + player.getGameProfile().name()
-                    ).withStyle(ChatFormatting.GREEN),
-                    true
+                    ).withStyle(ChatFormatting.GREEN), true
             );
 
             player.sendSystemMessage(
-                    Component.literal(
-                            "You received " + count + " " + id + " key(s)!"
-                    ).withStyle(ChatFormatting.GOLD)
+                    Component.literal("You received " + count + " " + id + " key(s)!")
+                            .withStyle(ChatFormatting.GOLD)
             );
 
             return 1;
@@ -845,11 +664,7 @@ public final class EnchantedCrates implements ModInitializer {
 
         crateId.then(amount);
         target.then(crateId);
-
-        crate.then(
-                Commands.literal("key")
-                        .then(Commands.literal("give").then(target))
-        );
+        crate.then(Commands.literal("key").then(Commands.literal("give").then(target)));
     }
 
     private static void registerKeyTake(
@@ -858,26 +673,18 @@ public final class EnchantedCrates implements ModInitializer {
         var target = Commands.argument("target", EntityArgument.player());
         var crateId = Commands.argument("crate", StringArgumentType.word());
         var amount = Commands.argument(
-                "amount",
-                IntegerArgumentType.integer(1, 1000000)
+                "amount", IntegerArgumentType.integer(1, 1000000)
         );
 
         amount.executes(context -> {
             CommandSourceStack source = context.getSource();
 
-            if (!CratePermissions.canManage(
-                    source, "enchantedcrates.key.take"
-            )) {
-                source.sendFailure(Component.literal(
-                        "You cannot take crate keys."
-                ));
+            if (!CratePermissions.canManage(source, "enchantedcrates.key.take")) {
+                source.sendFailure(Component.literal("You cannot take crate keys."));
                 return 0;
             }
 
-            ServerPlayer player = EntityArgument.getPlayer(
-                    context, "target"
-            );
-
+            ServerPlayer player = EntityArgument.getPlayer(context, "target");
             String id = StringArgumentType.getString(context, "crate");
             int count = IntegerArgumentType.getInteger(context, "amount");
 
@@ -890,11 +697,9 @@ public final class EnchantedCrates implements ModInitializer {
 
             source.sendSuccess(
                     () -> Component.literal(
-                            "Removed " + count + " " + id
-                                    + " key(s) from "
+                            "Removed " + count + " " + id + " key(s) from "
                                     + player.getGameProfile().name()
-                    ).withStyle(ChatFormatting.GREEN),
-                    true
+                    ).withStyle(ChatFormatting.GREEN), true
             );
 
             return 1;
@@ -902,139 +707,116 @@ public final class EnchantedCrates implements ModInitializer {
 
         crateId.then(amount);
         target.then(crateId);
-
-        crate.then(
-                Commands.literal("key")
-                        .then(Commands.literal("take").then(target))
-        );
+        crate.then(Commands.literal("key").then(Commands.literal("take").then(target)));
     }
 
     private static void registerPlace(
             com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
     ) {
         crate.then(Commands.literal("place")
-                .then(Commands.argument(
-                        "crate",
-                        StringArgumentType.word()
-                ).executes(context -> {
-                    CommandSourceStack source = context.getSource();
+                .then(Commands.argument("crate", StringArgumentType.word())
+                        .executes(context -> {
+                            CommandSourceStack source = context.getSource();
 
-                    if (!CratePermissions.canManage(
-                            source, "enchantedcrates.place"
-                    )) {
-                        source.sendFailure(Component.literal(
-                                "You cannot place crates."
-                        ));
-                        return 0;
-                    }
+                            if (!CratePermissions.canManage(
+                                    source, "enchantedcrates.place"
+                            )) {
+                                source.sendFailure(Component.literal(
+                                        "You cannot place crates."
+                                ));
+                                return 0;
+                            }
 
-                    ServerPlayer player = source.getPlayerOrException();
+                            ServerPlayer player = source.getPlayerOrException();
+                            String crateId = StringArgumentType.getString(
+                                    context, "crate"
+                            ).toLowerCase(Locale.ROOT);
 
-                    String crateId = StringArgumentType.getString(
-                            context, "crate"
-                    ).toLowerCase(Locale.ROOT);
+                            CrateData.CrateDefinition definition =
+                                    DATA.getCrates().get(crateId);
 
-                    CrateData.CrateDefinition definition =
-                            DATA.getCrates().get(crateId);
+                            if (definition == null) {
+                                source.sendFailure(Component.literal(
+                                        "That crate does not exist."
+                                ));
+                                return 0;
+                            }
 
-                    if (definition == null) {
-                        source.sendFailure(Component.literal(
-                                "That crate does not exist."
-                        ));
-                        return 0;
-                    }
+                            String color = definition.shulkerColor.toLowerCase(Locale.ROOT);
+                            Identifier blockId = Identifier.tryParse(
+                                    "minecraft:" + color + "_shulker_box"
+                            );
 
-                    String color = definition.shulkerColor
-                            .toLowerCase(Locale.ROOT);
+                            if (blockId == null) {
+                                source.sendFailure(Component.literal(
+                                        "Invalid shulker color. Use a vanilla shulker color."
+                                ));
+                                return 0;
+                            }
 
-                    Identifier blockId = Identifier.tryParse(
-                            "minecraft:" + color + "_shulker_box"
-                    );
+                            Block block = BuiltInRegistries.BLOCK
+                                    .getOptional(blockId).orElse(null);
 
-                    if (blockId == null) {
-                        source.sendFailure(Component.literal(
-                                "Invalid shulker color. Use a vanilla shulker color."
-                        ));
-                        return 0;
-                    }
+                            if (!(block instanceof ShulkerBoxBlock)) {
+                                source.sendFailure(Component.literal(
+                                        "That shulker color is not available."
+                                ));
+                                return 0;
+                            }
 
-                    Block block = BuiltInRegistries.BLOCK
-                            .getOptional(blockId)
-                            .orElse(null);
+                            BlockPos pos = player.blockPosition()
+                                    .relative(player.getDirection());
 
-                    if (!(block instanceof ShulkerBoxBlock)) {
-                        source.sendFailure(Component.literal(
-                                "That shulker color is not available."
-                        ));
-                        return 0;
-                    }
+                            if (!player.level().getBlockState(pos).isAir()) {
+                                source.sendFailure(Component.literal(
+                                        "There is already a block in the placement spot."
+                                ));
+                                return 0;
+                            }
 
-                    BlockPos pos = player.blockPosition()
-                            .relative(player.getDirection());
+                            String world = player.level().dimension().toString();
 
-                    if (!player.level().getBlockState(pos).isAir()) {
-                        source.sendFailure(Component.literal(
-                                "There is already a block in the placement spot."
-                        ));
-                        return 0;
-                    }
+                            if (DATA.getPlacedCrate(
+                                    world, pos.getX(), pos.getY(), pos.getZ()
+                            ) != null) {
+                                source.sendFailure(Component.literal(
+                                        "A crate is already saved at that location."
+                                ));
+                                return 0;
+                            }
 
-                    String world = player.level().dimension().toString();
+                            if (!player.level().setBlock(
+                                    pos, block.defaultBlockState(), 3
+                            )) {
+                                source.sendFailure(Component.literal(
+                                        "Could not place the crate."
+                                ));
+                                return 0;
+                            }
 
-                    if (DATA.getPlacedCrate(
-                            world,
-                            pos.getX(),
-                            pos.getY(),
-                            pos.getZ()
-                    ) != null) {
-                        source.sendFailure(Component.literal(
-                                "A crate is already saved at that location."
-                        ));
-                        return 0;
-                    }
+                            if (!DATA.placeCrate(
+                                    crateId, world, pos.getX(), pos.getY(), pos.getZ()
+                            )) {
+                                player.level().setBlock(
+                                        pos, Blocks.AIR.defaultBlockState(), 3
+                                );
+                                source.sendFailure(Component.literal(
+                                        "Could not save the crate location."
+                                ));
+                                return 0;
+                            }
 
-                    if (!player.level().setBlock(
-                            pos,
-                            block.defaultBlockState(),
-                            3
-                    )) {
-                        source.sendFailure(Component.literal(
-                                "Could not place the crate."
-                        ));
-                        return 0;
-                    }
+                            source.sendSuccess(
+                                    () -> Component.literal(
+                                            "Placed " + definition.displayName
+                                                    + " at " + pos.getX()
+                                                    + ", " + pos.getY()
+                                                    + ", " + pos.getZ()
+                                    ).withStyle(ChatFormatting.GREEN), true
+                            );
 
-                    if (!DATA.placeCrate(
-                            crateId,
-                            world,
-                            pos.getX(),
-                            pos.getY(),
-                            pos.getZ()
-                    )) {
-                        player.level().setBlock(
-                                pos,
-                                Blocks.AIR.defaultBlockState(),
-                                3
-                        );
-
-                        source.sendFailure(Component.literal(
-                                "Could not save the crate location."
-                        ));
-                        return 0;
-                    }
-
-                    source.sendSuccess(
-                            () -> Component.literal(
-                                    "Placed " + definition.displayName
-                                            + " at " + pos.getX()
-                                            + ", " + pos.getY()
-                                            + ", " + pos.getZ()
-                            ).withStyle(ChatFormatting.GREEN),
-                            true
-                    );
-
-                    return 1;
-                })));
+                            return 1;
+                        })));
     }
 
     private static boolean isValidColor(String color) {
@@ -1042,4 +824,4 @@ public final class EnchantedCrates implements ModInitializer {
                 "(?i)(#[0-9a-f]{6}|[0-9a-f]{6}|white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)"
         );
     }
-        }
+}
