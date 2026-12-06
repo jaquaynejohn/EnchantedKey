@@ -7,6 +7,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
@@ -14,15 +15,27 @@ import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ShulkerBoxBlock;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public final class EnchantedCrates implements ModInitializer {
 
@@ -33,6 +46,11 @@ public final class EnchantedCrates implements ModInitializer {
 
     private static CrateData DATA;
 
+    private static final Map<UUID, GiveawayAnimation> GIVEAWAYS =
+            new HashMap<>();
+
+    private EnchantedCrates() {}
+
     public static CrateData getData() {
         return DATA;
     }
@@ -42,8 +60,13 @@ public final class EnchantedCrates implements ModInitializer {
         DATA = CrateData.load();
 
         CommandRegistrationCallback.EVENT.register(
-                (dispatcher, registryAccess, environment) ->
-                        registerCommands(dispatcher)
+                (dispatcher, registryAccess, environment) -> {
+                    registerCommands(dispatcher);
+                }
+        );
+
+        ServerTickEvents.END_SERVER_TICK.register(
+                EnchantedCrates::tickGiveaways
         );
 
         CrateRewardCommands.registerEvents();
@@ -57,6 +80,7 @@ public final class EnchantedCrates implements ModInitializer {
     ) {
         registerBroadcast(dispatcher);
         registerCrateCommands(dispatcher);
+        registerKeyAll(dispatcher);
     }
 
     private static void registerBroadcast(
@@ -99,6 +123,350 @@ public final class EnchantedCrates implements ModInitializer {
         );
     }
 
+    private static void registerKeyAll(
+            CommandDispatcher<CommandSourceStack> dispatcher
+    ) {
+        dispatcher.register(
+                Commands.literal("key")
+                        .then(Commands.literal("all")
+                                .executes(context -> {
+                                    CommandSourceStack source =
+                                            context.getSource();
+
+                                    if (!CratePermissions.canManage(
+                                            source,
+                                            "enchantedcrates.key.all"
+                                    )) {
+                                        source.sendFailure(Component.literal(
+                                                "You cannot start a crate giveaway."
+                                        ));
+                                        return 0;
+                                    }
+
+                                    MinecraftServer server =
+                                            source.getServer();
+
+                                    if (server.getPlayerList()
+                                            .getPlayers().isEmpty()) {
+                                        source.sendFailure(Component.literal(
+                                                "There are no online players."
+                                        ));
+                                        return 0;
+                                    }
+
+                                    if (DATA.getCrates().isEmpty()) {
+                                        source.sendFailure(Component.literal(
+                                                "There are no crates configured."
+                                        ));
+                                        return 0;
+                                    }
+
+                                    int started = startGiveaway(server);
+
+                                    if (started == 0) {
+                                        source.sendFailure(Component.literal(
+                                                "No crates have valid rewards."
+                                        ));
+                                        return 0;
+                                    }
+
+                                    source.sendSuccess(
+                                            () -> Component.literal(
+                                                    "Started a random crate giveaway for "
+                                                            + started + " player(s)!"
+                                            ).withStyle(ChatFormatting.GOLD),
+                                            true
+                                    );
+
+                                    return started;
+                                }))
+        );
+    }
+
+    private static int startGiveaway(MinecraftServer server) {
+        List<String> crateIds =
+                new ArrayList<>(DATA.getCrates().keySet());
+
+        int started = 0;
+
+        for (ServerPlayer player :
+                server.getPlayerList().getPlayers()) {
+
+            if (GIVEAWAYS.containsKey(player.getUUID())) {
+                continue;
+            }
+
+            List<CrateReward> availableRewards =
+                    new ArrayList<>();
+
+            List<String> availableCrates =
+                    new ArrayList<>();
+
+            for (String crateId : crateIds) {
+                List<CrateReward> rewards =
+                        DATA.getRewards(crateId);
+
+                boolean hasValidReward = false;
+
+                for (CrateReward reward : rewards) {
+                    if (createGiveawayStack(reward) != null) {
+                        hasValidReward = true;
+                        break;
+                    }
+                }
+
+                if (hasValidReward) {
+                    availableCrates.add(crateId);
+                }
+            }
+
+            if (availableCrates.isEmpty()) {
+                continue;
+            }
+
+            String selectedCrate = availableCrates.get(
+                    ThreadLocalRandom.current().nextInt(
+                            availableCrates.size()
+                    )
+            );
+
+            for (CrateReward reward :
+                    DATA.getRewards(selectedCrate)) {
+                if (createGiveawayStack(reward) != null) {
+                    availableRewards.add(reward);
+                }
+            }
+
+            if (availableRewards.isEmpty()) {
+                continue;
+            }
+
+            CrateReward selectedReward =
+                    availableRewards.get(
+                            ThreadLocalRandom.current().nextInt(
+                                    availableRewards.size()
+                            )
+                    );
+
+            GIVEAWAYS.put(
+                    player.getUUID(),
+                    new GiveawayAnimation(
+                            player,
+                            selectedCrate,
+                            selectedReward,
+                            availableRewards
+                    )
+            );
+
+            player.connection.send(
+                    new ClientboundSetTitlesAnimationPacket(
+                            0, 30, 10
+                    )
+            );
+
+            player.connection.send(
+                    new ClientboundSetTitleTextPacket(
+                            Component.literal("CRATE GIVEAWAY")
+                                    .withStyle(ChatFormatting.GOLD,
+                                            ChatFormatting.BOLD)
+                    )
+            );
+
+            player.connection.send(
+                    new ClientboundSetSubtitleTextPacket(
+                            Component.literal("Picking your random reward...")
+                                    .withStyle(ChatFormatting.YELLOW)
+                    )
+            );
+
+            started++;
+        }
+
+        return started;
+    }
+
+    private static ItemStack createGiveawayStack(
+            CrateReward reward
+    ) {
+        if (reward == null || !reward.isValid()) {
+            return null;
+        }
+
+        Identifier itemId = Identifier.tryParse(reward.itemId);
+
+        if (itemId == null) {
+            return null;
+        }
+
+        var item = BuiltInRegistries.ITEM
+                .getOptional(itemId)
+                .orElse(null);
+
+        if (item == null) {
+            return null;
+        }
+
+        ItemStack stack = new ItemStack(item, reward.amount);
+
+        String name =
+                reward.displayName != null
+                        && !reward.displayName.isBlank()
+                        ? reward.displayName
+                        : stack.getItem().getName(stack).getString();
+
+        stack.set(
+                DataComponents.CUSTOM_NAME,
+                Component.literal(
+                        name + " [" + reward.getFormattedRarity().toUpperCase()
+                                + "]"
+                ).withStyle(style ->
+                        style.withColor(reward.getRarityTextColor())
+                )
+        );
+
+        return stack;
+    }
+
+    private static void tickGiveaways(MinecraftServer server) {
+        Iterator<Map.Entry<UUID, GiveawayAnimation>> iterator =
+                GIVEAWAYS.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+            GiveawayAnimation animation =
+                    iterator.next().getValue();
+
+            if (animation.player.isRemoved()) {
+                iterator.remove();
+                continue;
+            }
+
+            animation.ticks++;
+
+            if (animation.ticks % 2 == 0
+                    && animation.ticks < 40) {
+
+                CrateReward rollingReward =
+                        animation.rewards.get(
+                                ThreadLocalRandom.current().nextInt(
+                                        animation.rewards.size()
+                                )
+                        );
+
+                animation.player.connection.send(
+                        new ClientboundSetTitleTextPacket(
+                                Component.literal(
+                                        rollingReward.displayName == null
+                                                ? rollingReward.itemId
+                                                : rollingReward.displayName
+                                ).withStyle(style ->
+                                        style.withColor(
+                                                rollingReward.getRarityTextColor()
+                                        )
+                                )
+                        )
+                );
+
+                animation.player.connection.send(
+                        new ClientboundSetSubtitleTextPacket(
+                                Component.literal(
+                                        animation.crateId
+                                                + " | "
+                                                + rollingReward
+                                                        .getFormattedRarity()
+                                                .toUpperCase()
+                                ).withStyle(ChatFormatting.YELLOW)
+                        )
+                );
+            }
+
+            if (animation.ticks >= 40) {
+                ItemStack winningStack =
+                        createGiveawayStack(animation.selectedReward);
+
+                if (winningStack == null) {
+                    iterator.remove();
+                    continue;
+                }
+
+                animation.player.connection.send(
+                        new ClientboundSetTitleTextPacket(
+                                Component.literal("YOU WON!")
+                                        .withStyle(ChatFormatting.GOLD,
+                                                ChatFormatting.BOLD)
+                        )
+                );
+
+                animation.player.connection.send(
+                        new ClientboundSetSubtitleTextPacket(
+                                Component.literal(
+                                        animation.selectedReward.displayName
+                                                + " ["
+                                                + animation.selectedReward
+                                                        .getFormattedRarity()
+                                                        .toUpperCase()
+                                                + "]"
+                                ).withStyle(style ->
+                                        style.withColor(
+                                                animation.selectedReward
+                                                        .getRarityTextColor()
+                                        )
+                                )
+                        )
+                );
+
+                boolean added = animation.player
+                        .getInventory()
+                        .add(winningStack);
+
+                if (!added && !winningStack.isEmpty()) {
+                    animation.player.drop(
+                            winningStack,
+                            false
+                    );
+                }
+
+                for (ServerPlayer online :
+                        server.getPlayerList().getPlayers()) {
+                    online.sendSystemMessage(
+                            Component.literal(
+                                    animation.player.getGameProfile().name()
+                                            + " won "
+                                            + animation.selectedReward.displayName
+                                            + " from the "
+                                            + animation.crateId
+                                            + " crate!"
+                            ).withStyle(ChatFormatting.GOLD)
+                    );
+                }
+
+                iterator.remove();
+            }
+        }
+    }
+
+    private static final class GiveawayAnimation {
+
+        private final ServerPlayer player;
+        private final String crateId;
+        private final CrateReward selectedReward;
+        private final List<CrateReward> rewards;
+
+        private int ticks;
+
+        private GiveawayAnimation(
+                ServerPlayer player,
+                String crateId,
+                CrateReward selectedReward,
+                List<CrateReward> rewards
+        ) {
+            this.player = player;
+            this.crateId = crateId;
+            this.selectedReward = selectedReward;
+            this.rewards = rewards;
+            this.ticks = 0;
+        }
+    }
+
     private static void registerCrateCommands(
             CommandDispatcher<CommandSourceStack> dispatcher
     ) {
@@ -137,6 +505,11 @@ public final class EnchantedCrates implements ModInitializer {
                             () -> Component.literal(
                                     "/crate key give/take <player> <crate> <amount>"
                             ),
+                            false
+                    );
+
+                    source.sendSuccess(
+                            () -> Component.literal("/key all"),
                             false
                     );
 
