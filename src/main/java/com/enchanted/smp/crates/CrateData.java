@@ -1,3 +1,4 @@
+
 package com.enchanted.smp.crates;
 
 import com.google.gson.Gson;
@@ -8,8 +9,10 @@ import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -29,6 +32,9 @@ public final class CrateData {
     private final Map<String, Map<String, Integer>> playerKeys =
             new HashMap<>();
 
+    private final Map<String, List<CrateReward>> rewards =
+            new HashMap<>();
+
     public static CrateData load() {
         try {
             Files.createDirectories(FILE.getParent());
@@ -41,8 +47,7 @@ public final class CrateData {
             }
         } catch (Exception error) {
             EnchantedCrates.LOGGER.error(
-                    "Could not load crate data",
-                    error
+                    "Could not load crate data", error
             );
         }
 
@@ -58,8 +63,7 @@ public final class CrateData {
             }
         } catch (Exception error) {
             EnchantedCrates.LOGGER.error(
-                    "Could not save crate data",
-                    error
+                    "Could not save crate data", error
             );
         }
     }
@@ -83,6 +87,7 @@ public final class CrateData {
                 textColor
         ));
 
+        rewards.put(key, new ArrayList<>());
         save();
         return true;
     }
@@ -94,7 +99,9 @@ public final class CrateData {
             return false;
         }
 
+        rewards.remove(key);
         playerKeys.values().forEach(keys -> keys.remove(key));
+
         save();
         return true;
     }
@@ -105,6 +112,56 @@ public final class CrateData {
 
     public synchronized Map<String, CrateDefinition> getCrates() {
         return new LinkedHashMap<>(crates);
+    }
+
+    public synchronized boolean addReward(
+            String crateId,
+            CrateReward reward
+    ) {
+        String key = crateId.toLowerCase();
+
+        if (!crates.containsKey(key)
+                || reward == null
+                || !reward.isValid()) {
+            return false;
+        }
+
+        rewards.computeIfAbsent(
+                key,
+                ignored -> new ArrayList<>()
+        ).add(reward);
+
+        save();
+        return true;
+    }
+
+    public synchronized boolean removeReward(
+            String crateId,
+            int index
+    ) {
+        String key = crateId.toLowerCase();
+        List<CrateReward> crateRewards = rewards.get(key);
+
+        if (crateRewards == null
+                || index < 0
+                || index >= crateRewards.size()) {
+            return false;
+        }
+
+        crateRewards.remove(index);
+        save();
+        return true;
+    }
+
+    public synchronized List<CrateReward> getRewards(String crateId) {
+        List<CrateReward> crateRewards =
+                rewards.get(crateId.toLowerCase());
+
+        if (crateRewards == null) {
+            return new ArrayList<>();
+        }
+
+        return new ArrayList<>(crateRewards);
     }
 
     public synchronized int getKeys(UUID player, String crateId) {
