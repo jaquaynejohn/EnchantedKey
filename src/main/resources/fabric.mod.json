@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "enchantedcrates",
+  "version": "0.1.0",
+  "name": "EnchantedCrates",
+  "description": "Server-side crates and broadcasts for EnchantedSMP",
+  "authors": ["EnchantedSMP"],
+  "environment": "server",
+  "entrypoints": {
+    "main": [
+      "com.enchanted.smp.crates.EnchantedCrates"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "luckperms": "*"
+  }
+}
