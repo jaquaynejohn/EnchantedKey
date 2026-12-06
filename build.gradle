@@ -29,7 +29,7 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
-    modImplementation "maven.modrinth:eXts2L7r:lXytLqWj"
+    implementation "maven.modrinth:eXts2L7r:lXytLqWj"
 }
 
 processResources {
