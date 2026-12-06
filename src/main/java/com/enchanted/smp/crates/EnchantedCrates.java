@@ -45,14 +45,19 @@ public final class EnchantedCrates implements ModInitializer {
     private static void registerCommands(
             CommandDispatcher<CommandSourceStack> dispatcher
     ) {
+        registerBroadcast(dispatcher);
+        registerCrateCommands(dispatcher);
+    }
 
+    private static void registerBroadcast(
+            CommandDispatcher<CommandSourceStack> dispatcher
+    ) {
         dispatcher.register(
                 Commands.literal("hbc")
                         .then(Commands.argument(
                                 "message",
                                 StringArgumentType.greedyString()
                         ).executes(context -> {
-
                             CommandSourceStack source = context.getSource();
 
                             if (!CratePermissions.canBroadcast(source)) {
@@ -63,8 +68,7 @@ public final class EnchantedCrates implements ModInitializer {
                             }
 
                             String message = StringArgumentType.getString(
-                                    context,
-                                    "message"
+                                    context, "message"
                             ).trim();
 
                             if (message.isEmpty()) {
@@ -83,370 +87,345 @@ public final class EnchantedCrates implements ModInitializer {
                             return 1;
                         }))
         );
+    }
 
-        dispatcher.register(
-                Commands.literal("crate")
+    private static void registerCrateCommands(
+            CommandDispatcher<CommandSourceStack> dispatcher
+    ) {
+        var crate = Commands.literal("crate");
 
-                        .then(Commands.literal("help")
-                                .executes(context -> {
-                                    CommandSourceStack source =
-                                            context.getSource();
+        crate.then(Commands.literal("help")
+                .executes(context -> {
+                    CommandSourceStack source = context.getSource();
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "EnchantedCrates Commands"
-                                            ).withStyle(ChatFormatting.AQUA),
-                                            false
-                                    );
+                    source.sendSuccess(
+                            () -> Component.literal("EnchantedCrates Commands")
+                                    .withStyle(ChatFormatting.AQUA),
+                            false
+                    );
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "/crate create <id> <name> <shulker> <textcolor>"
-                                            ),
-                                            false
-                                    );
+                    source.sendSuccess(
+                            () -> Component.literal(
+                                    "/crate create <id> <name> <shulker> <textcolor>"
+                            ),
+                            false
+                    );
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "/crate list | delete <id> | keys"
-                                            ),
-                                            false
-                                    );
+                    source.sendSuccess(
+                            () -> Component.literal(
+                                    "/crate list | delete <id> | keys"
+                            ),
+                            false
+                    );
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "/crate key give/take <player> <crate> <amount>"
-                                            ),
-                                            false
-                                    );
+                    source.sendSuccess(
+                            () -> Component.literal(
+                                    "/crate key give/take <player> <crate> <amount>"
+                            ),
+                            false
+                    );
 
-                                    return 1;
-                                }))
+                    return 1;
+                }));
 
-                        .then(Commands.literal("create")
-                                .then(Commands.argument(
-                                        "id",
-                                        StringArgumentType.word()
-                                ).then(Commands.argument(
-                                        "name",
-                                        StringArgumentType.string()
-                                ).then(Commands.argument(
-                                        "shulker",
-                                        StringArgumentType.word()
-                                ).then(Commands.argument(
-                                        "textcolor",
-                                        StringArgumentType.word()
-                                ).executes(context -> {
+        registerCreate(crate);
+        registerList(crate);
+        registerDelete(crate);
+        registerKeys(crate);
+        registerKeyGive(crate);
+        registerKeyTake(crate);
 
-                                    CommandSourceStack source =
-                                            context.getSource();
+        dispatcher.register(crate);
+    }
 
-                                    if (!CratePermissions.canManage(
-                                            source,
-                                            "enchantedcrates.create"
-                                    )) {
-                                        source.sendFailure(Component.literal(
-                                                "You cannot create crates."
-                                        ));
-                                        return 0;
-                                    }
+    private static void registerCreate(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        var id = Commands.argument("id", StringArgumentType.word());
+        var name = Commands.argument("name", StringArgumentType.string());
+        var shulker = Commands.argument("shulker", StringArgumentType.word());
+        var textColor = Commands.argument("textcolor", StringArgumentType.word());
 
-                                    String id = StringArgumentType.getString(
-                                            context, "id"
-                                    );
+        textColor.executes(context -> {
+            CommandSourceStack source = context.getSource();
 
-                                    String name = StringArgumentType.getString(
-                                            context, "name"
-                                    );
+            if (!CratePermissions.canManage(
+                    source, "enchantedcrates.create"
+            )) {
+                source.sendFailure(Component.literal(
+                        "You cannot create crates."
+                ));
+                return 0;
+            }
 
-                                    String shulker = StringArgumentType.getString(
-                                            context, "shulker"
-                                    );
+            String crateId = StringArgumentType.getString(context, "id");
+            String crateName = StringArgumentType.getString(context, "name");
+            String crateShulker = StringArgumentType.getString(context, "shulker");
+            String crateTextColor = StringArgumentType.getString(
+                    context, "textcolor"
+            );
 
-                                    String textColor =
-                                            StringArgumentType.getString(
-                                                    context, "textcolor"
-                                            );
+            if (!isValidColor(crateShulker)
+                    || !isValidColor(crateTextColor)) {
+                source.sendFailure(Component.literal(
+                        "Invalid color. Use a Minecraft color name or HEX color."
+                ));
+                return 0;
+            }
 
-                                    if (!isValidColor(shulker)
-                                            || !isValidColor(textColor)) {
-                                        source.sendFailure(Component.literal(
-                                                "Invalid color. Use a Minecraft color name or HEX color."
-                                        ));
-                                        return 0;
-                                    }
+            if (!DATA.createCrate(
+                    crateId,
+                    crateName,
+                    crateShulker,
+                    crateTextColor
+            )) {
+                source.sendFailure(Component.literal(
+                        "A crate with that ID already exists."
+                ));
+                return 0;
+            }
 
-                                    boolean created = DATA.createCrate(
-                                            id,
-                                            name,
-                                            shulker,
-                                            textColor
-                                    );
+            source.sendSuccess(
+                    () -> Component.literal(
+                            "Created crate: " + crateName
+                    ).withStyle(ChatFormatting.GREEN),
+                    true
+            );
 
-                                    if (!created) {
-                                        source.sendFailure(Component.literal(
-                                                "A crate with that ID already exists."
-                                        ));
-                                        return 0;
-                                    }
+            return 1;
+        });
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "Created crate: " + name
-                                            ).withStyle(ChatFormatting.GREEN),
-                                            true
-                                    );
+        shulker.then(textColor);
+        name.then(shulker);
+        id.then(name);
+        crate.then(Commands.literal("create").then(id));
+    }
 
-                                    return 1;
-                                }))))))
+    private static void registerList(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        crate.then(Commands.literal("list")
+                .executes(context -> {
+                    CommandSourceStack source = context.getSource();
 
-                        .then(Commands.literal("list")
-                                .executes(context -> {
+                    Map<String, CrateData.CrateDefinition> crates =
+                            DATA.getCrates();
 
-                                    CommandSourceStack source =
-                                            context.getSource();
+                    source.sendSuccess(
+                            () -> Component.literal(
+                                    "Crates: " + crates.size()
+                            ).withStyle(ChatFormatting.GOLD),
+                            false
+                    );
 
-                                    Map<String, CrateData.CrateDefinition> crates =
-                                            DATA.getCrates();
+                    for (Map.Entry<String, CrateData.CrateDefinition> entry
+                            : crates.entrySet()) {
+                        source.sendSuccess(
+                                () -> Component.literal(
+                                        entry.getKey() + " - "
+                                                + entry.getValue().displayName
+                                ).withStyle(ChatFormatting.AQUA),
+                                false
+                        );
+                    }
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "Crates: " + crates.size()
-                                            ).withStyle(ChatFormatting.GOLD),
-                                            false
-                                    );
+                    return 1;
+                }));
+    }
 
-                                    for (String id : crates.keySet()) {
-                                        CrateData.CrateDefinition crate =
-                                                crates.get(id);
+    private static void registerDelete(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        var id = Commands.argument("id", StringArgumentType.word());
 
-                                        source.sendSuccess(
-                                                () -> Component.literal(
-                                                        id + " - " + crate.displayName
-                                                ).withStyle(ChatFormatting.AQUA),
-                                                false
-                                        );
-                                    }
+        id.executes(context -> {
+            CommandSourceStack source = context.getSource();
 
-                                    return 1;
-                                }))
+            if (!CratePermissions.canManage(
+                    source, "enchantedcrates.delete"
+            )) {
+                source.sendFailure(Component.literal(
+                        "You cannot delete crates."
+                ));
+                return 0;
+            }
 
-                        .then(Commands.literal("delete")
-                                .then(Commands.argument(
-                                        "id",
-                                        StringArgumentType.word()
-                                ).executes(context -> {
+            String crateId = StringArgumentType.getString(context, "id");
 
-                                    CommandSourceStack source =
-                                            context.getSource();
+            if (!DATA.deleteCrate(crateId)) {
+                source.sendFailure(Component.literal(
+                        "That crate does not exist."
+                ));
+                return 0;
+            }
 
-                                    if (!CratePermissions.canManage(
-                                            source,
-                                            "enchantedcrates.delete"
-                                    )) {
-                                        source.sendFailure(Component.literal(
-                                                "You cannot delete crates."
-                                        ));
-                                        return 0;
-                                    }
+            source.sendSuccess(
+                    () -> Component.literal(
+                            "Deleted crate " + crateId
+                    ).withStyle(ChatFormatting.GREEN),
+                    true
+            );
 
-                                    String id = StringArgumentType.getString(
-                                            context, "id"
-                                    );
+            return 1;
+        });
 
-                                    if (!DATA.deleteCrate(id)) {
-                                        source.sendFailure(Component.literal(
-                                                "That crate does not exist."
-                                        ));
-                                        return 0;
-                                    }
+        crate.then(Commands.literal("delete").then(id));
+    }
 
-                                    source.sendSuccess(
-                                            () -> Component.literal(
-                                                    "Deleted crate " + id
-                                            ).withStyle(ChatFormatting.GREEN),
-                                            true
-                                    );
+    private static void registerKeys(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        crate.then(Commands.literal("keys")
+                .executes(context -> {
+                    ServerPlayer player =
+                            context.getSource().getPlayerOrException();
 
-                                    return 1;
-                                })))
+                    Map<String, CrateData.CrateDefinition> crates =
+                            DATA.getCrates();
 
-                        .then(Commands.literal("keys")
-                                .executes(context -> {
+                    player.sendSystemMessage(
+                            Component.literal("Your crate keys:")
+                                    .withStyle(ChatFormatting.GOLD)
+                    );
 
-                                    ServerPlayer player =
-                                            context.getSource().getPlayerOrException();
+                    for (String id : crates.keySet()) {
+                        int amount = DATA.getKeys(player.getUUID(), id);
 
-                                    Map<String, CrateData.CrateDefinition> crates =
-                                            DATA.getCrates();
+                        player.sendSystemMessage(
+                                Component.literal(id + ": " + amount)
+                                        .withStyle(ChatFormatting.AQUA)
+                        );
+                    }
 
-                                    player.sendSystemMessage(
-                                            Component.literal("Your crate keys:")
-                                                    .withStyle(ChatFormatting.GOLD)
-                                    );
+                    return 1;
+                }));
+    }
 
-                                    for (String id : crates.keySet()) {
-                                        int amount = DATA.getKeys(
-                                                player.getUUID(),
-                                                id
-                                        );
+    private static void registerKeyGive(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        var target = Commands.argument("target", EntityArgument.player());
+        var crateId = Commands.argument("crate", StringArgumentType.word());
+        var amount = Commands.argument(
+                "amount",
+                IntegerArgumentType.integer(1, 1000000)
+        );
 
-                                        player.sendSystemMessage(
-                                                Component.literal(
-                                                        id + ": " + amount
-                                                ).withStyle(ChatFormatting.AQUA)
-                                        );
-                                    }
+        amount.executes(context -> {
+            CommandSourceStack source = context.getSource();
 
-                                    return 1;
-                                }))
+            if (!CratePermissions.canManage(
+                    source, "enchantedcrates.key.give"
+            )) {
+                source.sendFailure(Component.literal(
+                        "You cannot give crate keys."
+                ));
+                return 0;
+            }
 
-                        .then(Commands.literal("key")
-                                .then(Commands.literal("give")
-                                        .then(Commands.argument(
-                                                "target",
-                                                EntityArgument.player()
-                                        ).then(Commands.argument(
-                                                "crate",
-                                                StringArgumentType.word()
-                                        ).then(Commands.argument(
-                                                "amount",
-                                                IntegerArgumentType.integer(1, 1000000)
-                                        ).executes(context -> {
+            ServerPlayer player = EntityArgument.getPlayer(
+                    context, "target"
+            );
 
-                                            CommandSourceStack source =
-                                                    context.getSource();
+            String id = StringArgumentType.getString(context, "crate");
+            int count = IntegerArgumentType.getInteger(context, "amount");
 
-                                            if (!CratePermissions.canManage(
-                                                    source,
-                                                    "enchantedcrates.key.give"
-                                            )) {
-                                                source.sendFailure(Component.literal(
-                                                        "You cannot give crate keys."
-                                                ));
-                                                return 0;
-                                            }
+            if (!DATA.crateExists(id)) {
+                source.sendFailure(Component.literal(
+                        "That crate does not exist."
+                ));
+                return 0;
+            }
 
-                                            ServerPlayer target =
-                                                    EntityArgument.getPlayer(
-                                                            context,
-                                                            "target"
-                                                    );
+            DATA.addKeys(player.getUUID(), id, count);
 
-                                            String crate =
-                                                    StringArgumentType.getString(
-                                                            context, "crate"
-                                                    );
+            source.sendSuccess(
+                    () -> Component.literal(
+                            "Gave " + count + " " + id
+                                    + " key(s) to "
+                                    + player.getGameProfile().name()
+                    ).withStyle(ChatFormatting.GREEN),
+                    true
+            );
 
-                                            int amount =
-                                                    IntegerArgumentType.getInteger(
-                                                            context, "amount"
-                                                    );
+            player.sendSystemMessage(
+                    Component.literal(
+                            "You received " + count + " " + id + " key(s)!"
+                    ).withStyle(ChatFormatting.GOLD)
+            );
 
-                                            if (!DATA.crateExists(crate)) {
-                                                source.sendFailure(Component.literal(
-                                                        "That crate does not exist."
-                                                ));
-                                                return 0;
-                                            }
+            return 1;
+        });
 
-                                            DATA.addKeys(
-                                                    target.getUUID(),
-                                                    crate,
-                                                    amount
-                                            );
+        crateId.then(amount);
+        target.then(crateId);
 
-                                            source.sendSuccess(
-                                                    () -> Component.literal(
-                                                            "Gave " + amount
-                                                                    + " " + crate
-                                                                    + " key(s) to "
-                                                                    + target.getGameProfile().name()
-                                                    ).withStyle(ChatFormatting.GREEN),
-                                                    true
-                                            );
+        crate.then(
+                Commands.literal("key")
+                        .then(Commands.literal("give").then(target))
+        );
+    }
 
-                                            target.sendSystemMessage(
-                                                    Component.literal(
-                                                            "You received " + amount
-                                                                    + " " + crate
-                                                                    + " key(s)!"
-                                                    ).withStyle(ChatFormatting.GOLD)
-                                            );
+    private static void registerKeyTake(
+            com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> crate
+    ) {
+        var target = Commands.argument("target", EntityArgument.player());
+        var crateId = Commands.argument("crate", StringArgumentType.word());
+        var amount = Commands.argument(
+                "amount",
+                IntegerArgumentType.integer(1, 1000000)
+        );
 
-                                            return 1;
-                                        }))))))
+        amount.executes(context -> {
+            CommandSourceStack source = context.getSource();
 
-                                .then(Commands.literal("take")
-                                        .then(Commands.argument(
-                                                "target",
-                                                EntityArgument.player()
-                                        ).then(Commands.argument(
-                                                "crate",
-                                                StringArgumentType.word()
-                                        ).then(Commands.argument(
-                                                "amount",
-                                                IntegerArgumentType.integer(1, 1000000)
-                                        ).executes(context -> {
+            if (!CratePermissions.canManage(
+                    source, "enchantedcrates.key.take"
+            )) {
+                source.sendFailure(Component.literal(
+                        "You cannot take crate keys."
+                ));
+                return 0;
+            }
 
-                                            CommandSourceStack source =
-                                                    context.getSource();
+            ServerPlayer player = EntityArgument.getPlayer(
+                    context, "target"
+            );
 
-                                            if (!CratePermissions.canManage(
-                                                    source,
-                                                    "enchantedcrates.key.take"
-                                            )) {
-                                                source.sendFailure(Component.literal(
-                                                        "You cannot take crate keys."
-                                                ));
-                                                return 0;
-                                            }
+            String id = StringArgumentType.getString(context, "crate");
+            int count = IntegerArgumentType.getInteger(context, "amount");
 
-                                            ServerPlayer target =
-                                                    EntityArgument.getPlayer(
-                                                            context,
-                                                            "target"
-                                                    );
+            if (!DATA.takeKeys(player.getUUID(), id, count)) {
+                source.sendFailure(Component.literal(
+                        "The crate does not exist or the player has insufficient keys."
+                ));
+                return 0;
+            }
 
-                                            String crate =
-                                                    StringArgumentType.getString(
-                                                            context, "crate"
-                                                    );
+            source.sendSuccess(
+                    () -> Component.literal(
+                            "Removed " + count + " " + id
+                                    + " key(s) from "
+                                    + player.getGameProfile().name()
+                    ).withStyle(ChatFormatting.GREEN),
+                    true
+            );
 
-                                            int amount =
-                                                    IntegerArgumentType.getInteger(
-                                                            context, "amount"
-                                                    );
+            return 1;
+        });
 
-                                            if (!DATA.takeKeys(
-                                                    target.getUUID(),
-                                                    crate,
-                                                    amount
-                                            )) {
-                                                source.sendFailure(Component.literal(
-                                                        "The crate does not exist or the player has insufficient keys."
-                                                ));
-                                                return 0;
-                                            }
+        crateId.then(amount);
+        target.then(crateId);
 
-                                            source.sendSuccess(
-                                                    () -> Component.literal(
-                                                            "Removed " + amount
-                                                                    + " " + crate
-                                                                    + " key(s) from "
-                                                                    + target.getGameProfile().name()
-                                                    ).withStyle(ChatFormatting.GREEN),
-                                                    true
-                                            );
-
-                                            return 1;
-                                        }))))))
+        crate.then(
+                Commands.literal("key")
+                        .then(Commands.literal("take").then(target))
         );
     }
 
     private static boolean isValidColor(String color) {
         return color.matches(
-                "(?i)#?[0-9a-f]{6}|white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black"
+                "(?i)(#[0-9a-f]{6}|[0-9a-f]{6}|white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)"
         );
     }
 }
