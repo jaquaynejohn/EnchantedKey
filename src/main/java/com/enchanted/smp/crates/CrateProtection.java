@@ -15,7 +15,6 @@ public final class CrateProtection {
 
     public static void registerEvents() {
 
-        // Prevent players from breaking registered crates.
         PlayerBlockBreakEvents.BEFORE.register(
                 (level, player, pos, state, blockEntity) -> {
                     String world = level.dimension().toString();
@@ -32,16 +31,16 @@ public final class CrateProtection {
                         return true;
                     }
 
-                    player.displayClientMessage(
-                            Component.literal("This crate is protected."),
-                            true
-                    );
+                    if (player instanceof ServerPlayer serverPlayer) {
+                        serverPlayer.sendSystemMessage(
+                                Component.literal("This crate is protected.")
+                        );
+                    }
 
                     return false;
                 }
         );
 
-        // Stop the normal shulker inventory from opening.
         UseBlockCallback.EVENT.register(
                 (player, level, hand, hitResult) -> {
                     if (!(level instanceof ServerLevel)) {
@@ -65,7 +64,7 @@ public final class CrateProtection {
                     if (player instanceof ServerPlayer serverPlayer) {
                         serverPlayer.sendSystemMessage(
                                 Component.literal(
-                                        "EnchantedCrates: custom crate interface coming next!"
+                                        "Custom crate interface coming next!"
                                 )
                         );
                     }
